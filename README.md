@@ -1,3 +1,6 @@
+<p align="center">
+  <img src="docs/screenshots/app-icon.png" width="120" height="120" alt="有余记账的琉璃叠峰 MM 应用图标">
+</p>
 <h1 align="center">有余记账 · MoreMoney</h1>
 
 <p align="center"><strong>随手记一笔，在月历上看清每一天。</strong></p>
