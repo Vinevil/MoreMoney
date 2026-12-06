@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <!-- Keep the prototype coordinates, including the glint, inside the 66 dp safe circle. -->
+    <group android:pivotX="54" android:pivotY="54" android:scaleX="0.85" android:scaleY="0.85">
+        <path android:pathData="M27,68 L27,42 C27,38 31,36 34,39 L47,52 L60,39 C63,36 67,38 67,42 L67,68"
+            android:strokeColor="#5C60A5FA" android:strokeWidth="10" android:strokeLineCap="round" android:strokeLineJoin="round" />
+        <path android:pathData="M39,70 L39,40 L54,56 L69,37 L69,70" android:strokeColor="#F8FAFC"
+            android:strokeWidth="8.6" android:strokeLineCap="round" android:strokeLineJoin="round" />
+        <path android:pathData="M74.4,31 a4.6,4.6 0,1 0,9.2 0 a4.6,4.6 0,1 0,-9.2 0" android:fillColor="#60A5FA" />
+    </group>
+</vector>

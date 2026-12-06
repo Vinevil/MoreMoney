@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="platform_quick_add">有余记账·速记</string>
+    <string name="platform_unlock_title">解锁有余记账</string>
+    <string name="platform_unlock_subtitle">使用设备生物识别或锁屏凭据</string>
+    <string name="platform_widget_title">有余记账</string>
+    <string name="platform_widget_compact">有余记账·今日速记</string>
+    <string name="platform_widget_wide">有余记账·预算流水</string>
+    <string name="platform_widget_compact_description">2×2 · 查看今日笔数，一键速记</string>
+    <string name="platform_widget_wide_description">4×2 · 今日预算、近三笔流水与一键速记</string>
+    <string name="platform_widget_add">+ 记一笔</string>
+    <string name="platform_widget_private">账目已隐藏</string>
+    <string name="platform_widget_today">今日 %1$d 笔</string>
+    <string name="platform_widget_budget">今日可花</string>
+    <string name="platform_widget_budget_empty">暂无可用额度</string>
+    <string name="platform_widget_recent">近三笔</string>
+    <string name="platform_widget_recent_empty">暂无流水</string>
+    <string name="platform_notification_channel">本地记账提醒</string>
+    <string name="platform_notification_daily">今天的流水有遗漏吗？</string>
+    <string name="platform_notification_credit">有一项信用账单或还款提醒</string>
+    <string name="platform_notification_open">打开有余记账查看。</string>
+    <dimen name="platform_widget_corner">24dp</dimen>
+    <color name="platform_widget_surface">#FFF0F5FF</color>
+    <color name="platform_widget_text">#FF0F172A</color>
+    <color name="platform_widget_detail">#FF475569</color>
+    <color name="platform_widget_button">#FF2563EB</color>
+    <color name="platform_widget_on_button">#FFFFFFFF</color>
+</resources>

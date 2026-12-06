@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="platform_quick_add">MoreMoney · Quick Add</string>
+    <string name="platform_unlock_title">Unlock MoreMoney</string>
+    <string name="platform_unlock_subtitle">Use biometrics or your screen lock</string>
+    <string name="platform_widget_title">MoreMoney</string>
+    <string name="platform_widget_compact">MoreMoney · Quick Add</string>
+    <string name="platform_widget_wide">MoreMoney · Budget &amp; Activity</string>
+    <string name="platform_widget_compact_description">2×2 · Today’s entry count and quick add</string>
+    <string name="platform_widget_wide_description">4×2 · Today’s budget, recent entries and quick add</string>
+    <string name="platform_widget_add">+ Add entry</string>
+    <string name="platform_widget_private">Amounts hidden</string>
+    <string name="platform_widget_today">Today: %1$d</string>
+    <string name="platform_widget_budget">Available today</string>
+    <string name="platform_widget_budget_empty">No budget set</string>
+    <string name="platform_widget_recent">Recent entries</string>
+    <string name="platform_widget_recent_empty">No entries</string>
+    <string name="platform_notification_channel">Ledger reminders</string>
+    <string name="platform_notification_daily">Did you record everything today?</string>
+    <string name="platform_notification_credit">Credit statement or payment reminder</string>
+    <string name="platform_notification_open">Open MoreMoney to view.</string>
+</resources>
