@@ -3,6 +3,13 @@
 <p align="center"><strong>随手记一笔，在月历上看清每一天。</strong></p>
 <p align="center">Android 8.0+ · v0.5.0 · 离线记账 · 免登录</p>
 
+<h2 align="center"><a href="https://github.com/Vinevil/MoreMoney/releases/download/v0.5.0/MoreMoney-0.5.0-install.apk">↓ 下载 APK · v0.5.0</a></h2>
+<p align="center">
+  <a href="https://github.com/Vinevil/MoreMoney/releases/latest">版本说明</a> ·
+  <a href="https://github.com/Vinevil/MoreMoney/releases/tag/apk-archive">历史安装包 v0.2.0–v0.4.1</a>
+</p>
+<p align="center"><sub>已安装同签名旧版时，直接覆盖安装即可。</sub></p>
+
 <p align="center">
   <a href="#界面预览">界面预览</a> ·
   <a href="#日常使用">日常使用</a> ·
