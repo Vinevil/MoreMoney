@@ -45,11 +45,47 @@
   <img src="docs/screenshots/themes-preview.webp" width="880" alt="应用界面主题预览，展示春日落樱、宋韵听雨和暗夜流金的配色与装饰" />
 </p>
 
-| 冬日初雪 · 账本 | 春日落樱 · 月历 | 暗夜流金 · 月历 | 渐进模糊 · 悬浮底栏 |
-| :---: | :---: | :---: | :---: |
-| <img src="docs/screenshots/ledger-winter.png" width="200" alt="初雪账本" /> | <img src="docs/screenshots/calendar-cherry.png" width="200" alt="春樱月历" /> | <img src="docs/screenshots/calendar-midnight.png" width="200" alt="流金月历" /> | <img src="docs/screenshots/floating-navigation.png" width="200" alt="悬浮底栏近照" /> |
+| 冬日初雪 · 账本 | 春日落樱 · 月历 |
+| :---: | :---: |
+| <img src="docs/screenshots/ledger-winter.png" width="320" alt="初雪账本" /> | <img src="docs/screenshots/calendar-cherry.png" width="320" alt="春樱月历" /> |
 
-<sub>截图来自 Android 15 模拟器，金额为测试数据。在「我的 → 外观与触感」中可切换全部主题与动态效果，旧版系统底栏自动回落为柔雾渐变。</sub>
+| 暗夜流金 · 月历 | 渐进模糊 · 悬浮底栏 |
+| :---: | :---: |
+| <img src="docs/screenshots/calendar-midnight.png" width="320" alt="流金月历" /> | <img src="docs/screenshots/floating-navigation.png" width="320" alt="悬浮底栏近照" /> |
+
+<sub>截图来自 Android 15 模拟器，金额为测试数据。在「我的 → 外观与触感」中可切换全部主题、中英文界面与动态效果，旧版系统底栏自动回落为柔雾渐变。</sub>
+
+## 架构分层
+
+```mermaid
+flowchart TB
+    subgraph UI["界面与桌面入口 (ui/ · platform/)"]
+        A["MoreMoneyApp / MainActivity<br/>Jetpack Compose · Material 3 · 6 套主题"]
+        B["Glance AppWidget<br/>4×2 预算流水 · 2×2 今日速记"]
+    end
+
+    subgraph DOMAIN["业务与会话层 (domain/)"]
+        C["账本与预算领域逻辑<br/>多账本 · 分类信封 · 动态日预算 · 账户追踪"]
+        D["LedgerEditSession<br/>算式键盘 · 关联退款 · 小票草稿"]
+    end
+
+    subgraph CORE["本地数据与端侧引擎 (零网络权限)"]
+        E["data/ · 本地持久化<br/>Room (SQLite v1) · DataStore"]
+        F["translation/ · 端侧 AI<br/>ONNX Runtime 中英互译 · 双语搜索"]
+        G["offline/ · 导入与加密备份<br/>微信/支付宝 CSV·XLSX · BouncyCastle"]
+        H["platform/ · 安全与系统能力<br/>Biometric 生物识别锁 · WorkManager"]
+    end
+
+    A --> C
+    A --> D
+    B --> C
+    C --> E
+    D --> E
+    C --> F
+    C --> G
+    A --> H
+    B --> H
+```
 
 ## 技术栈
 
