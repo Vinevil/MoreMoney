@@ -78,7 +78,7 @@ fun AssetScreen(
             items(accounts, key = { it.id }) { account ->
                 InfoCard {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(account.name, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                        Text(strings.userText(account.name), Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
                         val balance = book.balance(account.id)
                         if (account.type == AccountType.CREDIT && balance < 0L && !LocalHideMoney.current) {
                             MoneyText(-balance, color = LocalFinanceColors.current.expense, prefix = tr("待还 ", "Due "),
@@ -144,7 +144,7 @@ fun AssetScreen(
         items(book.goals, key = { "goal-${it.id}" }) { goal ->
             InfoCard {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    SectionTitle(goal.name)
+                    SectionTitle(strings.userText(goal.name))
                     FilledTonalButton(onClick = { goalForm = goal }) { Text(tr("更新进度", "Update Progress")) }
                 }
                 FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -217,7 +217,7 @@ fun AssetScreen(
                 else strings.choose("已保存平账调整", "Balance adjustment saved"))
         }) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(item.name, Modifier.weight(1f))
+                Text(strings.userText(item.name), Modifier.weight(1f))
                 ContextHelp(tr("余额平账", "Reconcile Balance"), tr("账面 ¥112，实际 ¥100，平账会生成 −¥12 调整并更新余额。调整独立于收支统计。", "A book balance of ¥112 and an actual balance of ¥100 create a −¥12 adjustment. Adjustments update the account balance and are excluded from income and expenses."))
             }
             Muted(tr("当前账面余额", "Current Book Balance"))
@@ -317,8 +317,9 @@ fun CategoryManager(book: BookData, repository: LedgerRepository, onDismiss: () 
     }
     removing?.let { item ->
         FormDialog(tr("删除自定义分类？", "Delete Custom Category?"), { removing = null }, { repository.deleteCustomCategory(book.ledger.id, item.id) }) {
-            Text(tr("删除「${item.name}」后，已关联的账单会保留并变为未分类。",
-                "Entries in “${item.name}” will be kept and moved to Uncategorized."))
+            val name = strings.categoryName(item)
+            Text(tr("删除「$name」后，已关联的账单会保留并变为未分类。",
+                "Entries in “$name” will be kept and moved to Uncategorized."))
             if (book.categories.any { it.parentId == item.id }) Muted(tr("它的子分类会保留，成为一级分类。", "Subcategories will become top-level categories."))
             if (book.budgets.any { it.categoryId == item.id }) Muted(tr("这个分类的专属预算会一并移除。", "This category’s budget will also be removed."))
             if (book.recurringRules.any { it.categoryId == item.id }) Muted(tr("关联的周期规则会保留，后续按未分类入账。", "Linked recurring rules will be kept and will post under Uncategorized."))
@@ -342,7 +343,7 @@ fun RulesManager(book: BookData, repository: LedgerRepository, onDismiss: () -> 
                     CategoryMark(category, size = 34.dp)
                     FlowRow(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                         val label = category?.let(strings::categoryName) ?: tr("周期规则", "Recurring Rule")
-                        Text(rule.note.ifBlank { label }, style = MaterialTheme.typography.titleSmall)
+                        Text(strings.userText(rule.note).ifBlank { label }, style = MaterialTheme.typography.titleSmall)
                         KindBadge(strings.text(rule.entryType.label), if (income) LocalFinanceColors.current.income else LocalFinanceColors.current.expense)
                     }
                     FlowMoney(rule.amountCents, income, Modifier.widthIn(max = 122.dp))

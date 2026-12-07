@@ -10,3 +10,5 @@
 }
 
 # Hilt and Glance contribute consumer rules. Android preserves app/widget manifest components.
+
+-keep class ai.onnxruntime.** { *; }

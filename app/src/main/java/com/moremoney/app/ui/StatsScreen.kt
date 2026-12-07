@@ -115,15 +115,25 @@ private fun Period.move(anchor: LocalDate, offset: Long): LocalDate = when (this
 
 private data class CategoryTotal(
     val id: Long?,
-    val label: String,
     val cents: Long,
     val previousCents: Long,
     val entries: List<Entry>,
     val children: List<CategoryTotal> = emptyList(),
     val incomeMode: Boolean = false,
-)
+    val directEntries: Boolean = false,
+) {
+    fun label(strings: AppStrings, category: Category?): String = when {
+        directEntries -> strings.choose("直接归类", "Direct Entries")
+        category != null -> strings.categoryName(category)
+        else -> strings.choose("未分类", "Uncategorized")
+    }
+}
 
-private data class StatDetail(val title: String, val entries: List<Entry>, val categories: List<CategoryTotal> = emptyList())
+private data class StatDetail(
+    val title: (AppStrings) -> String,
+    val entries: List<Entry>,
+    val categories: List<CategoryTotal> = emptyList(),
+)
 
 private data class TrendBin(val range: DateRange, val entries: List<Entry>) {
     val income = entries.sumOf(Entry::incomeImpact)
@@ -155,10 +165,10 @@ fun StatsScreen(book: BookData, onEntry: (Entry) -> Unit) {
     }
     val current = remember(entriesByDate, range) { entriesByDate.filterKeys { it in range }.values.flatten() }
     val previous = remember(entriesByDate, previousRange) { entriesByDate.filterKeys { it in previousRange }.values.flatten() }
-    val ranked = remember(current, previous, book.categories, incomeMode, strings) {
-        categoryTotals(book.categories, current, previous, incomeMode, strings)
-    }
     val categoryById = remember(book.categories) { book.categories.associateBy(Category::id) }
+    val ranked = remember(current, previous, categoryById, incomeMode) {
+        categoryTotals(categoryById, current, previous, incomeMode)
+    }
     val trends = remember(current, period, range) { trendBins(current, period, range) }
     val netExpense = remember(current) { current.sumOf(Entry::expenseImpact) }
     val income = remember(current) { current.sumOf(Entry::incomeImpact) }
@@ -228,7 +238,7 @@ fun StatsScreen(book: BookData, onEntry: (Entry) -> Unit) {
                     { if (it) strings.choose("收入", "Income") else strings.choose("支出", "Expenses") }, { incomeMode = it })
                 if (!hide && ranked.any { it.cents > 0 }) {
                     Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                        CategoryRings(ranked, categoryById) { detail = it.details() }
+                        CategoryRings(ranked, categoryById) { detail = it.details(categoryById[it.id]) }
                     }
                     Muted(tr("外环为一级分类，内环为二级分类。点按图表或排行查看流水。", "The outer ring shows categories. The inner ring shows subcategories. Tap the chart or a ranking to see entries."))
                 }
@@ -239,18 +249,20 @@ fun StatsScreen(book: BookData, onEntry: (Entry) -> Unit) {
                 ranked.forEachIndexed { index, category ->
                     if (index > 0) ActionDivider()
                     CategoryRankingRow(category, categoryById[category.id], positiveTotal) {
-                        detail = category.details()
+                        detail = category.details(categoryById[category.id])
                     }
                 }
             }
         }
         item {
-            TrendCard(trends, period) { bin -> detail = StatDetail(bin.range.label(strings), bin.entries) }
+            TrendCard(trends, period) { bin -> detail = StatDetail(bin.range::label, bin.entries) }
         }
         item {
             HeatmapCard(range.end.year, entriesByDate) { day ->
-                val date = strings.shortDate(day)
-                detail = StatDetail(strings.choose("$date 流水", "Entries for $date"), entriesByDate[day].orEmpty())
+                detail = StatDetail({ labels ->
+                    val date = labels.shortDate(day)
+                    labels.choose("$date 流水", "Entries for $date")
+                }, entriesByDate[day].orEmpty())
             }
         }
         item {
@@ -290,7 +302,7 @@ fun StatsScreen(book: BookData, onEntry: (Entry) -> Unit) {
         }
     }
     detail?.let { selected ->
-        StatDetails(book, selected, { detail = null }) {
+        StatDetails(book, selected, categoryById, { detail = null }) {
             detail = null
             onEntry(it)
         }
@@ -298,13 +310,11 @@ fun StatsScreen(book: BookData, onEntry: (Entry) -> Unit) {
 }
 
 private fun categoryTotals(
-    categories: List<Category>,
+    metadata: Map<Long, Category>,
     current: List<Entry>,
     previous: List<Entry>,
     incomeMode: Boolean,
-    strings: AppStrings,
 ): List<CategoryTotal> {
-    val metadata = categories.associateBy(Category::id)
     val amount: (Entry) -> Long = if (incomeMode) Entry::incomeImpact else Entry::expenseImpact
     fun parents(entries: List<Entry>) = entries.filter { amount(it) != 0L }.groupBy { entry ->
         val category = metadata[entry.categoryId]
@@ -314,20 +324,17 @@ private fun categoryTotals(
     return parents(current).map { (parent, entries) ->
         val prior = priorParents[parent].orEmpty()
         val children = entries.groupBy { it.categoryId }.map { (id, list) ->
-            val label = if (id == parent) strings.choose("直接归类", "Direct Entries")
-                else metadata[id]?.let(strings::categoryName) ?: strings.choose("未分类", "Uncategorized")
-            CategoryTotal(id, label, list.sumOf(amount), prior.filter { it.categoryId == id }.sumOf(amount), list, incomeMode = incomeMode)
+            CategoryTotal(id, list.sumOf(amount), prior.filter { it.categoryId == id }.sumOf(amount), list,
+                incomeMode = incomeMode, directEntries = id == parent)
         }.sortedByDescending { it.cents }
         CategoryTotal(
-            parent, metadata[parent]?.let(strings::categoryName) ?: strings.choose("未分类", "Uncategorized"),
-            entries.sumOf(amount), prior.sumOf(amount),
-            entries, children, incomeMode,
+            parent, entries.sumOf(amount), prior.sumOf(amount), entries, children, incomeMode,
         )
     }.sortedByDescending { it.cents }
 }
 
-private fun CategoryTotal.details(): StatDetail = StatDetail(
-    label,
+private fun CategoryTotal.details(category: Category?): StatDetail = StatDetail(
+    { strings -> label(strings, category) },
     entries,
     children.takeIf { totals -> totals.any { it.id != id } }.orEmpty(),
 )
@@ -424,7 +431,7 @@ private fun CategoryRankingRow(total: CategoryTotal, category: Category?, positi
     ) {
         Canvas(Modifier.size(8.dp)) { drawCircle(color) }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(total.label, fontWeight = FontWeight.SemiBold)
+            Text(total.label(strings, category), fontWeight = FontWeight.SemiBold)
             val count = strings.choose("${total.entries.size} 笔",
                 if (total.entries.size == 1) "1 entry" else "${total.entries.size} entries")
             Muted(if (hide) count else strings.choose("$count · 占 $share% · $change", "$count · $share% share · $change"))
@@ -620,7 +627,7 @@ private fun TagAndTopCard(book: BookData, entries: List<Entry>, onDetail: (StatD
             Muted(tr("这段时间没有带标签的账单。", "No tagged entries for this period."))
         } else {
             val matches = tagged.getValue(activeTag)
-            OptionChip(activeTag, tagged.keys.sorted(), { "#$it" }) { tag = it }
+            OptionChip(activeTag, tagged.keys.sorted(), { "#${strings.userText(it)}" }) { tag = it }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Column(Modifier.weight(1f)) {
                     val net = matches.sumOf(Entry::expenseImpact)
@@ -633,7 +640,12 @@ private fun TagAndTopCard(book: BookData, entries: List<Entry>, onDetail: (StatD
                 }
             }
             FilledTonalButton(
-                onClick = { onDetail(StatDetail(strings.choose("#$activeTag 流水", "Entries for #$activeTag"), matches)) },
+                onClick = {
+                    onDetail(StatDetail({ labels ->
+                        val name = labels.userText(activeTag)
+                        labels.choose("#$name 流水", "Entries for #$name")
+                    }, matches))
+                },
                 modifier = Modifier.heightIn(min = 48.dp)
             ) {
                 val count = matches.size
@@ -653,16 +665,23 @@ private fun TagAndTopCard(book: BookData, entries: List<Entry>, onDetail: (StatD
 }
 
 @Composable
-private fun StatDetails(book: BookData, detail: StatDetail, onDismiss: () -> Unit, onEntry: (Entry) -> Unit) {
+private fun StatDetails(
+    book: BookData,
+    detail: StatDetail,
+    categoryById: Map<Long, Category>,
+    onDismiss: () -> Unit,
+    onEntry: (Entry) -> Unit,
+) {
+    val strings = LocalAppStrings.current
     var child by remember(detail) { mutableStateOf<CategoryTotal?>(null) }
     val filtered = (child?.entries ?: detail.entries).sortedByDescending(Entry::occurredAt)
-    LazySheet(detail.title, onDismiss) {
+    LazySheet(detail.title(strings), onDismiss) {
         if (detail.categories.isNotEmpty()) {
             item {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     FilterChip(child == null, { child = null }, label = { Text(tr("全部", "All")) })
                     detail.categories.forEach { category ->
-                        FilterChip(child == category, { child = category }, label = { Text(category.label) })
+                        FilterChip(child == category, { child = category }, label = { Text(category.label(strings, categoryById[category.id])) })
                     }
                 }
             }
@@ -679,7 +698,10 @@ private fun StatDetails(book: BookData, detail: StatDetail, onDismiss: () -> Uni
 private fun StatEntryRow(book: BookData, entry: Entry, onEntry: (Entry) -> Unit, refundAdjusted: Long? = null) {
     val strings = LocalAppStrings.current
     val category = book.categories.firstOrNull { it.id == entry.categoryId }
-    val source = if (LocalTrackAccounts.current) book.accounts.firstOrNull { it.id == entry.accountId }?.name else null
+    val source = if (LocalTrackAccounts.current) {
+        book.accounts.firstOrNull { it.id == entry.accountId }?.let { strings.userText(it.name) }
+    } else null
+    val note = entry.note.takeIf(String::isNotBlank)?.let(strings::userText)
     val finance = LocalFinanceColors.current
     val amountColor = when (entry.type) {
         EntryType.EXPENSE -> finance.expense
@@ -704,7 +726,7 @@ private fun StatEntryRow(book: BookData, entry: Entry, onEntry: (Entry) -> Unit,
                 if (refundAdjusted != null) KindBadge(tr("退后净支", "Net After Refund"), finance.transfer)
             }
             Text(
-                listOfNotNull(strings.day(entry.date()), entry.note.takeIf { it.isNotBlank() }, source).joinToString(" · "),
+                listOfNotNull(strings.day(entry.date()), note, source).joinToString(" · "),
                 color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall,
                 maxLines = 2, overflow = TextOverflow.Ellipsis
             )

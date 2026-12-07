@@ -29,6 +29,8 @@ import com.moremoney.app.offline.OfflineData
 import com.moremoney.app.platform.LocalReminders
 import com.moremoney.app.platform.PlatformPrivacy
 import com.moremoney.app.platform.QuickAddTileService
+import com.moremoney.app.translation.LocalTranslations
+import com.moremoney.app.translation.OfflineTranslationManager
 import com.moremoney.app.ui.theme.AppThemeStyle
 import com.moremoney.app.ui.theme.MoreMoneyTheme
 import com.moremoney.app.ui.AppStrings
@@ -45,6 +47,7 @@ class MainActivity : FragmentActivity() {
     @Inject lateinit var repository: LedgerRepository
     @Inject lateinit var preferences: AppPreferences
     @Inject lateinit var offline: OfflineData
+    @Inject lateinit var translations: OfflineTranslationManager
 
     private val editSession: LedgerEditSession by viewModels()
     private lateinit var ledgerContent: ComposeView
@@ -80,7 +83,8 @@ class MainActivity : FragmentActivity() {
             val settings by remember(preferences) { preferences.settings }.collectAsStateWithLifecycle(null)
             val selected = settings ?: AppSettings()
             val language = resolveLanguage(selected.language, LocalConfiguration.current.locales[0])
-            val strings = remember(language) { AppStrings(language) }
+            val snapshot by translations.snapshots.collectAsStateWithLifecycle()
+            val strings = remember(language, snapshot) { AppStrings(language, snapshot) }
             val systemDark = isSystemInDarkTheme()
             val dark = selected.theme == AppThemeStyle.OBSIDIAN_GOLD || when (selected.appearance) {
                 Appearance.SYSTEM -> systemDark
@@ -100,7 +104,7 @@ class MainActivity : FragmentActivity() {
             LaunchedEffect(settings != null, selected.language, language) {
                 if (settings != null) LocalReminders.refreshChannelLanguage(this@MainActivity, selected.language)
             }
-            CompositionLocalProvider(LocalAppStrings provides strings) {
+            CompositionLocalProvider(LocalTranslations provides snapshot, LocalAppStrings provides strings) {
                 MoreMoneyTheme(selected.theme, dark, selected.redAsIncome, themeMotion = selected.themeMotion) {
                     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                         when {
@@ -116,7 +120,7 @@ class MainActivity : FragmentActivity() {
                                     quickAddRequest, foregroundVersion, unlocked = true,
                                     consumeQuickRequest = { quickAddRequest = 0 },
                                     enableLock = { authorized = true },
-                                    editSession = editSession, navigation = navigation
+                                    editSession = editSession, navigation = navigation, translations = translations
                                 )
                             }
                         }

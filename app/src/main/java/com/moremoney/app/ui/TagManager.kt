@@ -39,7 +39,9 @@ internal fun EntryTags(all: List<Tag>, selected: List<String>, input: String,
     val choices = (selected + all.map { it.name }.sorted()).distinct()
     if (choices.isNotEmpty()) Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
         horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        choices.forEach { name -> FilterChip(name in selected, { toggle(name) }, label = { Text("#$name") }) }
+        choices.forEach { name ->
+            FilterChip(name in selected, { toggle(name) }, label = { Text("#${strings.userText(name)}") })
+        }
     }
 }
 
@@ -60,7 +62,7 @@ fun TagManager(book: BookData, repository: LedgerRepository, onDismiss: () -> Un
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp),
                     verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
-                        Text("#${tag.name}", maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        Text("#${strings.userText(tag.name)}", maxLines = 2, overflow = TextOverflow.Ellipsis)
                         Muted(strings.choose("${usage[tag.id] ?: 0} 笔账单", "Entries: ${usage[tag.id] ?: 0}"))
                     }
                     TextButton(onClick = { edit = tag }) { Text(strings.choose("重命名", "Rename")) }
@@ -78,7 +80,8 @@ fun TagManager(book: BookData, repository: LedgerRepository, onDismiss: () -> Un
     }
     remove?.let { tag ->
         FormDialog(strings.choose("删除标签？", "Delete Tag?"), { remove = null }, { repository.deleteTag(ledger, tag.id) }) {
-            Text(strings.choose("将从当前账本移除「${tag.name}」及其关联，原账单会保留。", "Remove “${tag.name}” and its links from this ledger. Entries will be kept."))
+            val name = strings.userText(tag.name)
+            Text(strings.choose("将从当前账本移除「$name」及其关联，原账单会保留。", "Remove “$name” and its links from this ledger. Entries will be kept."))
         }
     }
     if (clean) FormDialog(strings.choose("清理未使用标签？", "Remove Unused Tags?"), { clean = false }, { repository.deleteUnusedTags(ledger) }) {

@@ -18,13 +18,16 @@ android {
         applicationId = "com.moremoney.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 9
-        versionName = "0.5.1"
+        versionCode = 10
+        versionName = "0.6.0"
+        ndk { abiFilters += "arm64-v8a" }
     }
 
     buildFeatures { compose = true }
+    androidResources { noCompress += listOf("onnx", "spm", "bin", "nmt") }
 
     packaging {
+        jniLibs.useLegacyPackaging = true
         // Backup restore only uses BC's lightweight cipher APIs.
         resources.excludes += "META-INF/services/java.security.Provider"
         resources.excludes += "META-INF/versions/9/OSGI-INF/MANIFEST.MF"
@@ -74,14 +77,23 @@ dependencies {
     implementation("androidx.biometric:biometric:1.1.0")
     implementation("androidx.glance:glance-appwidget:1.1.1")
     implementation("androidx.work:work-runtime-ktx:2.12.0")
+    implementation("com.microsoft.onnxruntime:onnxruntime-android:1.20.0")
     implementation("org.bouncycastle:bcprov-jdk18on:1.87")
     implementation("com.google.dagger:hilt-android:2.56.2")
     ksp("androidx.room:room-compiler:2.7.1")
     ksp("com.google.dagger:hilt-android-compiler:2.56.2")
     testImplementation("junit:junit:4.13.2")
+    testImplementation("com.microsoft.onnxruntime:onnxruntime:1.20.0")
     testImplementation("org.xerial:sqlite-jdbc:3.41.2.2")
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.10.2")
     testImplementation("org.json:json:20250107")
+}
+
+// The Android AAR and JVM jar supply the same Java API. Tests require the JVM JNI library.
+configurations.configureEach {
+    if (name.endsWith("UnitTestRuntimeClasspath")) {
+        exclude(group = "com.microsoft.onnxruntime", module = "onnxruntime-android")
+    }
 }
 
 androidComponents.onVariants { variant ->

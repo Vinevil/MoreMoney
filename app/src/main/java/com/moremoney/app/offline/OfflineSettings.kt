@@ -258,10 +258,12 @@ private fun ImportDialog(preview: ImportPreview, accounts: List<Account>, onDism
         text = {
             Column {
                 Text(strings.choose("识别到 ${preview.transactions} 笔待处理记录，已跳过 ${preview.skipped} 行。", "Ready to import: ${preview.transactions}. Skipped rows: ${preview.skipped}."))
-                FilledTonalButton(onClick = { expanded = true }) { Text(selected?.name ?: strings.choose("选择账户", "Select Account")) }
+                FilledTonalButton(onClick = { expanded = true }) {
+                    Text(selected?.let { strings.userText(it.name) } ?: strings.choose("选择账户", "Select Account"))
+                }
                 DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
                     accounts.forEach { account ->
-                        DropdownMenuItem(text = { Text(account.name) }, onClick = {
+                        DropdownMenuItem(text = { Text(strings.userText(account.name)) }, onClick = {
                             selectedId = account.id
                             expanded = false
                         })

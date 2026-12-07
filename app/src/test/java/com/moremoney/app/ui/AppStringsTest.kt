@@ -8,6 +8,8 @@ import com.moremoney.app.data.EntryType
 import com.moremoney.app.data.Ledger
 import com.moremoney.app.data.LedgerRepository
 import com.moremoney.app.data.presetsByType
+import com.moremoney.app.translation.TranslationKey
+import com.moremoney.app.translation.TranslationSnapshot
 import com.moremoney.app.ui.theme.AppThemeStyle
 import java.time.LocalDate
 import java.time.YearMonth
@@ -51,13 +53,13 @@ class AppStringsTest {
         }
     }
 
-    @Test fun localizesOnlyUnrenamedBuiltInLedgersWithoutChangingStoredNames() {
+    @Test fun localizesBuiltInLedgersAndCustomNamesWithoutChangingStoredNames() {
         val daily = Ledger(LedgerRepository.DEFAULT_LEDGER_ID, "日常账本")
         val demo = Ledger(LedgerRepository.DEMO_LEDGER_ID, "演示沙盒", isDemo = true)
         assertEquals("Daily Ledger", english.ledgerName(daily))
         assertEquals("Demo Sandbox", english.ledgerName(demo))
-        assertEquals("旅行", english.ledgerName(daily.copy(name = "旅行")))
-        assertEquals("日常账本", english.ledgerName(daily.copy(id = 8)))
+        assertEquals("Travel", english.ledgerName(daily.copy(name = "旅行")))
+        assertEquals("Daily Ledger", english.ledgerName(daily.copy(id = 8)))
         assertEquals("日常账本", chinese.ledgerName(daily))
         assertEquals("演示沙盒", chinese.ledgerName(demo))
         assertEquals("日常账本", daily.name)
@@ -71,11 +73,11 @@ class AppStringsTest {
             BookData(Ledger(3, "Daily Ledger"))
         )
         assertEquals(
-            mapOf(1L to "日常账本（#1）", 2L to "日常账本（#2）", 3L to "Daily Ledger"),
+            mapOf(1L to "日常账本（#1）", 2L to "日常账本（#2）", 3L to "日常账本（#3）"),
             ledgerDisplayNames(books, chinese::ledgerName)
         )
         assertEquals(
-            mapOf(1L to "Daily Ledger（#1）", 2L to "日常账本", 3L to "Daily Ledger（#3）"),
+            mapOf(1L to "Daily Ledger（#1）", 2L to "Daily Ledger（#2）", 3L to "Daily Ledger（#3）"),
             ledgerDisplayNames(books, english::ledgerName)
         )
     }
@@ -96,14 +98,21 @@ class AppStringsTest {
         }
     }
 
-    @Test fun customAndRenamedPresetsUseOriginalStoredTextInBothLanguages() {
+    @Test fun customAndRenamedPresetsUseDictionaryAndCacheOnlyForDisplay() {
         val category = Category(id = 7, ledgerId = 1, name = "餐饮美食",
             type = EntryType.EXPENSE, icon = "custom/material:dining")
         val renamed = category.copy(name = "聚餐", icon = "preset/dining/material:dining")
         val renamedChild = renamed.copy(id = 8, name = "公司午饭", parentId = renamed.id)
-        for (saved in listOf(category, renamed, renamedChild)) {
-            assertEquals(saved.name, english.categoryName(saved))
-            assertEquals(saved.name, chinese.categoryName(saved))
-        }
+        val translations = TranslationSnapshot(mapOf(
+            TranslationKey(EffectiveLanguage.EN, renamed.name) to "Group Dinner",
+            TranslationKey(EffectiveLanguage.EN, renamedChild.name) to "Office Lunch",
+        ))
+        val translated = AppStrings(EffectiveLanguage.EN, translations)
+        assertEquals("Food & Drink", translated.categoryName(category))
+        assertEquals("Group Dinner", translated.categoryName(renamed))
+        assertEquals("Office Lunch", translated.categoryName(renamedChild))
+        assertEquals("餐饮美食", chinese.categoryName(category))
+        assertEquals("聚餐", chinese.categoryName(renamed))
+        assertEquals("公司午饭", chinese.categoryName(renamedChild))
     }
 }

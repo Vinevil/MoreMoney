@@ -26,6 +26,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.moremoney.app.AppSettings
 import com.moremoney.app.Appearance
 import com.moremoney.app.AppLanguage
@@ -33,9 +34,11 @@ import com.moremoney.app.data.*
 import com.moremoney.app.domain.Money
 import com.moremoney.app.offline.OfflineData
 import com.moremoney.app.offline.OfflineSettings
+import com.moremoney.app.translation.TranslationProgress
 import com.moremoney.app.ui.theme.AppThemeStyle
 import com.moremoney.app.ui.theme.ThemeBadge
 import com.moremoney.app.ui.theme.themePreview
+import kotlinx.coroutines.flow.StateFlow
 
 @Composable
 fun Welcome(
@@ -257,11 +260,12 @@ fun ThemeOptions(settings: AppSettings, onTheme: (AppThemeStyle) -> Unit) {
 }
 
 @Composable
-fun SettingsScreen(
+internal fun SettingsScreen(
     settings: AppSettings,
     book: BookData,
     offline: OfflineData,
     onTheme: (AppThemeStyle) -> Unit,
+    translationProgress: StateFlow<TranslationProgress?>,
     onAppearance: (Appearance) -> Unit,
     onLanguage: (AppLanguage) -> Unit,
     onShowIconLabels: (Boolean) -> Unit,
@@ -330,6 +334,10 @@ fun SettingsScreen(
                     AppLanguage.EN -> "English"
                 }
             }, onLanguage)
+            val progress by translationProgress.collectAsStateWithLifecycle()
+            progress?.let {
+                Muted(strings.choose("正在本机离线翻译 ${it.completed}/${it.total}…", "Translating locally ${it.completed}/${it.total}…"))
+            }
             SectionTitle(tr("明暗外观", "Light or Dark"))
             SegmentedChoices(settings.appearance, Appearance.entries, {
                 strings.choose(it.label, when (it) {

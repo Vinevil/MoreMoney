@@ -86,13 +86,15 @@ fun LedgerScreen(book: BookData, onAdd: () -> Unit, onEntry: (Entry) -> Unit, on
     val month = YearMonth.parse(monthValue)
     val journalEntries = remember(book.entries, tracking) { book.entries.filter { it.visibleInJournal(tracking) } }
     val monthEntries = remember(journalEntries, month) { journalEntries.filter { YearMonth.from(it.date()) == month } }
-    val shown = remember(book, journalEntries, monthEntries, selectedDay, calendar, hasActiveFilter, query, selectedCategory, selectedAccount, amountFilter) {
+    val searchStrings = strings.takeIf { query.isNotBlank() }
+    val shown = remember(book, journalEntries, monthEntries, selectedDay, calendar, hasActiveFilter, query, selectedCategory, selectedAccount, amountFilter, searchStrings) {
         val candidates = if (hasActiveFilter) journalEntries else monthEntries
+        val tagQuery = query.trim().removePrefix("#")
         candidates.filter { entry ->
             (!calendar || selectedDay == null || entry.date() == month.atDay(selectedDay!!)) &&
                 (!hasActiveFilter || (
-                    (query.isBlank() || entry.note.contains(query, ignoreCase = true) ||
-                        book.tagNames(entry.id).any { it.contains(query.trim().removePrefix("#"), ignoreCase = true) }) &&
+                    (searchStrings == null || searchStrings.matchesUserText(entry.note, query) ||
+                        book.tagNames(entry.id).any { tagQuery.isEmpty() || searchStrings.matchesUserText(it, tagQuery) }) &&
                     (selectedCategory == null || entry.categoryId == selectedCategory ||
                         book.categories.any { it.id == entry.categoryId && it.parentId == selectedCategory }) &&
                     (selectedAccount == null || entry.accountId == selectedAccount || entry.targetAccountId == selectedAccount) &&
@@ -142,7 +144,7 @@ fun LedgerScreen(book: BookData, onAdd: () -> Unit, onEntry: (Entry) -> Unit, on
                             { it?.let { kind -> strings.text(kind.label) } ?: strings.choose("全部", "All") }, { selectedType = it })
                         val categoryNames = book.categories.associate { it.id to (if (it.type == EntryType.INCOME)
                             strings.choose("[收] ", "[In] ") else strings.choose("[支] ", "[Out] ")) + strings.categoryName(it) }
-                        val accountNames = book.accounts.associate { it.id to it.name }
+                        val accountNames = book.accounts.associate { it.id to strings.userText(it.name) }
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             OptionChip(selectedCategory, listOf(null) + categoryNames.keys, { categoryNames[it] ?: strings.choose("所有分类", "All Categories") }) { selectedCategory = it }
                             if (tracking) OptionChip(selectedAccount, listOf(null) + accountNames.keys, { accountNames[it] ?: strings.choose("所有账户", "All Accounts") }) { selectedAccount = it }
@@ -458,14 +460,14 @@ fun EntryRow(book: BookData, entry: Entry, onEntry: (Entry) -> Unit) {
             Column(Modifier.weight(1.5f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(
-                        entryTitle(LocalAppStrings.current, book, entry, category), style = MaterialTheme.typography.bodyMedium,
+                        entryTitle(strings, book, entry, category), style = MaterialTheme.typography.bodyMedium,
                         modifier = Modifier.weight(1f, false), fontWeight = FontWeight.SemiBold,
                         maxLines = 2, overflow = TextOverflow.Ellipsis
                     )
                     SpecialEntryBadge(entry.type)
                 }
-                val detail = listOfNotNull(entry.note.takeIf(String::isNotBlank), entryContext(book, entry, LocalTrackAccounts.current))
-                    .joinToString(" · ")
+                val note = entry.note.takeIf(String::isNotBlank)?.let(strings::userText)
+                val detail = listOfNotNull(note, entryContext(strings, book, entry, LocalTrackAccounts.current)).joinToString(" · ")
                 if (detail.isNotBlank()) Text(
                     detail, color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodySmall,
                     maxLines = 2, overflow = TextOverflow.Ellipsis
@@ -481,21 +483,22 @@ fun EntryRow(book: BookData, entry: Entry, onEntry: (Entry) -> Unit) {
 
 @Composable
 fun EntrySummary(book: BookData, entry: Entry) {
+    val strings = LocalAppStrings.current
     val category = book.categories.firstOrNull { it.id == entry.categoryId }
     InnerPanel {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             CategoryMark(category, Icons.AutoMirrored.Outlined.ReceiptLong)
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(entryTitle(LocalAppStrings.current, book, entry, category), Modifier.weight(1f, false), style = MaterialTheme.typography.titleMedium)
+                    Text(entryTitle(strings, book, entry, category), Modifier.weight(1f, false), style = MaterialTheme.typography.titleMedium)
                     SpecialEntryBadge(entry.type)
                 }
                 Muted(entry.date().toString())
             }
         }
         EntryAmount(entry, MaterialTheme.typography.headlineSmall)
-        if (entry.note.isNotBlank()) Text(entry.note, style = MaterialTheme.typography.bodyMedium)
-        entryContext(book, entry, LocalTrackAccounts.current)?.let { Muted(it) }
+        if (entry.note.isNotBlank()) Text(strings.userText(entry.note), style = MaterialTheme.typography.bodyMedium)
+        entryContext(strings, book, entry, LocalTrackAccounts.current)?.let { Muted(it) }
     }
 }
 
@@ -504,11 +507,11 @@ private fun entryTitle(strings: AppStrings, book: BookData, entry: Entry, catego
     return listOfNotNull(parent?.let(strings::categoryName), category?.let(strings::categoryName) ?: strings.text(entry.type.label)).joinToString(" · ")
 }
 
-private fun entryContext(book: BookData, entry: Entry, tracking: Boolean): String? {
+private fun entryContext(strings: AppStrings, book: BookData, entry: Entry, tracking: Boolean): String? {
     val source = if (tracking) book.accounts.firstOrNull { it.id == entry.accountId }?.name else null
     val target = if (tracking) book.accounts.firstOrNull { it.id == entry.targetAccountId }?.name else null
-    val account = listOfNotNull(source, target).joinToString(" → ").takeIf(String::isNotBlank)
-    val tags = book.tagNames(entry.id).joinToString(" ") { "#$it" }.takeIf(String::isNotBlank)
+    val account = listOfNotNull(source, target).joinToString(" → ", transform = strings::userText).takeIf(String::isNotBlank)
+    val tags = book.tagNames(entry.id).joinToString(" ") { "#${strings.userText(it)}" }.takeIf(String::isNotBlank)
     return listOfNotNull(account, tags).joinToString(" · ").takeIf(String::isNotBlank)
 }
 

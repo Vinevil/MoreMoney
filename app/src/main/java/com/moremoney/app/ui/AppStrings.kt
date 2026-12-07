@@ -2,12 +2,15 @@ package com.moremoney.app.ui
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
-import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.runtime.compositionLocalOf
 import com.moremoney.app.AppLanguage
 import com.moremoney.app.data.Category
 import com.moremoney.app.data.Ledger
 import com.moremoney.app.data.LedgerRepository
 import com.moremoney.app.data.presetAppearance
+import com.moremoney.app.translation.TranslationKey
+import com.moremoney.app.translation.TranslationSnapshot
+import com.moremoney.app.translation.TranslationText
 import java.time.LocalDate
 import java.time.YearMonth
 import java.time.format.DateTimeFormatter
@@ -24,7 +27,10 @@ fun resolveLanguage(selected: AppLanguage, systemLocale: Locale): EffectiveLangu
 }
 
 @Immutable
-class AppStrings(val language: EffectiveLanguage) {
+class AppStrings(
+    val language: EffectiveLanguage,
+    private val translations: TranslationSnapshot = TranslationSnapshot(),
+) {
     val english get() = language == EffectiveLanguage.EN
     val locale get() = language.locale
 
@@ -36,18 +42,31 @@ class AppStrings(val language: EffectiveLanguage) {
     fun ledgerName(ledger: Ledger): String = when {
         ledger.id == LedgerRepository.DEFAULT_LEDGER_ID && ledger.name == "日常账本" -> choose(ledger.name, "Daily Ledger")
         ledger.isDemo && ledger.name == "演示沙盒" -> choose(ledger.name, "Demo Sandbox")
-        else -> ledger.name
+        else -> userText(ledger.name)
     }
 
     fun categoryName(category: Category): String {
-        if (!english) return category.name
-        val preset = category.presetAppearance() ?: return category.name
+        val preset = category.presetAppearance() ?: return userText(category.name)
         val usesOriginalName = if (category.parentId == null) category.name == preset.name else category.name in preset.children
-        return if (usesOriginalName) englishCategories.getValue(category.name) else category.name
+        return if (usesOriginalName) choose(category.name, englishCategories.getValue(category.name)) else userText(category.name)
     }
+
+    fun userText(source: String): String = translated(source, language)
+
+    fun matchesUserText(source: String, query: String): Boolean {
+        val compactQuery = query.filterNot(::wordSeparator)
+        fun matches(candidate: String): Boolean = candidate.contains(query, ignoreCase = true) ||
+            (compactQuery.isNotEmpty() && candidate.filterNot(::wordSeparator).contains(compactQuery, ignoreCase = true))
+        return matches(source) || TranslationText.opposite(source)?.let { matches(translated(source, it)) } == true
+    }
+
+    private fun translated(source: String, target: EffectiveLanguage): String =
+        TranslationText.dictionary(source, target) ?: translations[TranslationKey(target, source)] ?: source
 }
 
-val LocalAppStrings = staticCompositionLocalOf { AppStrings(EffectiveLanguage.ZH) }
+private fun wordSeparator(char: Char): Boolean = char.isWhitespace() || char in "-‐‑"
+
+val LocalAppStrings = compositionLocalOf { AppStrings(EffectiveLanguage.ZH) }
 
 @Composable
 fun tr(zh: String, en: String): String = LocalAppStrings.current.choose(zh, en)
@@ -97,3 +116,18 @@ private val englishCategories = mapOf(
     "工资薪水" to "Salary", "奖金补贴" to "Bonuses", "理财收益" to "Investment Income",
     "副业兼职" to "Side Jobs", "其他收入" to "Other Income"
 )
+
+private val presetUserNames = englishLabels + englishCategories + mapOf(
+    "日常账本" to "Daily Ledger", "演示沙盒" to "Demo Sandbox"
+)
+private val chinesePresetUserNames = buildMap {
+    for ((zh, en) in presetUserNames) {
+        val key = en.lowercase(Locale.ROOT)
+        if (!containsKey(key)) put(key, zh)
+    }
+}
+
+internal fun presetUserTranslation(source: String, target: EffectiveLanguage): String? = when (target) {
+    EffectiveLanguage.EN -> presetUserNames[source]
+    EffectiveLanguage.ZH -> chinesePresetUserNames[source.lowercase(Locale.ROOT)]
+}

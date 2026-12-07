@@ -5,6 +5,7 @@ import android.content.res.Configuration
 import com.moremoney.app.AppLanguage
 import com.moremoney.app.AppPreferences
 import com.moremoney.app.data.LedgerRepository
+import com.moremoney.app.translation.OfflineTranslationManager
 import com.moremoney.app.ui.resolveLanguage
 import dagger.hilt.EntryPoint
 import dagger.hilt.InstallIn
@@ -19,6 +20,7 @@ import kotlinx.coroutines.flow.first
 interface PlatformLanguageDependencies {
     fun preferences(): AppPreferences
     fun repository(): LedgerRepository
+    fun translations(): OfflineTranslationManager
 }
 
 internal fun Context.platformLanguageDependencies(): PlatformLanguageDependencies =

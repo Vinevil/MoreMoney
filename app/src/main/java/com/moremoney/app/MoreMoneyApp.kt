@@ -51,6 +51,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.moremoney.app.data.*
 import com.moremoney.app.offline.OfflineData
 import com.moremoney.app.platform.*
+import com.moremoney.app.translation.OfflineTranslationManager
 import com.moremoney.app.ui.*
 import com.moremoney.app.ui.theme.LocalDarkAppearance
 import com.moremoney.app.ui.theme.ThemeAtmosphere
@@ -80,6 +81,7 @@ internal fun MoreMoneyApp(
     unlocked: Boolean,
     navigation: LedgerNavigationState,
     editSession: LedgerEditSession,
+    translations: OfflineTranslationManager,
     consumeQuickRequest: () -> Unit,
     enableLock: () -> Unit
 ) {
@@ -145,6 +147,9 @@ internal fun MoreMoneyApp(
     val demo = book?.ledger?.isDemo == true
     val tutorial = !settings.onboarded || replay
     val demoBook = books.firstOrNull { it.ledger.isDemo }
+    LaunchedEffect(books, book?.ledger?.id, strings.language, trackAccounts) {
+        translations.updateBooks(books, book?.ledger?.id ?: LedgerRepository.DEFAULT_LEDGER_ID, strings.language, trackAccounts)
+    }
     LaunchedEffect(book?.ledger?.id) {
         if (book != null && !demo) lastPersonalId = book.ledger.id
     }
@@ -218,7 +223,7 @@ internal fun MoreMoneyApp(
         LocalReminders.configure(context, LocalTime.of(21, 0).takeIf { settings.remindDaily }, creditDays.takeIf { settings.remindCredit && trackAccounts }.orEmpty())
     }
 
-    LaunchedEffect(books, settings, foregroundVersion, strings) {
+    LaunchedEffect(books, settings, foregroundVersion, strings.language) {
         try {
             PlatformWidgets.refreshFrom(context, repository, preferences)
         } catch (cancelled: CancellationException) { throw cancelled }
@@ -361,6 +366,7 @@ internal fun MoreMoneyApp(
                                         )
                                         Tab.SETTINGS -> SettingsScreen(
                                             settings, book, offline, setTheme,
+                                            translations.progress,
                                             onAppearance = { work { preferences.update { this[AppPreferences.APPEARANCE] = it.name } } },
                                             onLanguage = { language -> work { preferences.update { this[AppPreferences.LANGUAGE] = language.name } } },
                                             onShowIconLabels = { visible -> work { preferences.update { this[AppPreferences.SHOW_ICON_LABELS] = visible } } },
@@ -500,7 +506,8 @@ internal fun MoreMoneyApp(
             if (editSession.ledgerId == ledger.id) editSession.close()
             if (selectedEntry?.ledgerId == ledger.id) selectedEntry = null
             manageBooks = false
-            flash(strings.choose("已删除「${ledger.name}」", "Deleted “${ledger.name}”"))
+            val displayName = strings.ledgerName(ledger)
+            flash(strings.choose("已删除「$displayName」", "Deleted “$displayName”"))
         }
         if (addBook) {
             var name by remember { mutableStateOf("") }

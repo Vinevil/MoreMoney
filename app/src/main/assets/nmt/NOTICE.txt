@@ -1,0 +1,20 @@
+MoreMoney bundled translation models
+
+OPUS-MT model weights and SentencePiece data were developed by the Language
+Technology Research Group at the University of Helsinki.
+
+Chinese to English: Helsinki-NLP/opus-mt-zh-en, CC BY 4.0
+https://huggingface.co/Helsinki-NLP/opus-mt-zh-en
+https://creativecommons.org/licenses/by/4.0/
+ONNX export: Xenova/opus-mt-zh-en, revision 39d480d52a9ea3065a1f117adfe4dbc55de10e6f
+https://huggingface.co/Xenova/opus-mt-zh-en/tree/39d480d52a9ea3065a1f117adfe4dbc55de10e6f
+
+English to Chinese: Helsinki-NLP/opus-mt-en-zh, Apache License 2.0
+https://huggingface.co/Helsinki-NLP/opus-mt-en-zh
+See LICENSE-APACHE-2.0.txt in this directory.
+ONNX export: Xenova/opus-mt-en-zh, revision 046f55aec303cdee3e0318604406d4df20f1e8ea
+https://huggingface.co/Xenova/opus-mt-en-zh/tree/046f55aec303cdee3e0318604406d4df20f1e8ea
+
+MoreMoney changed the ONNX storage layout to share identical tensors between
+the encoder and decoder and compress the external weights losslessly. The
+embedded INT8 tensor values, graph operations, and tokenizer data are unchanged.

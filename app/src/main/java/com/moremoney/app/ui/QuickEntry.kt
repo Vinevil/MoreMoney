@@ -390,7 +390,10 @@ internal fun QuickEntry(
             val names = book.categories.associate { it.id to strings.categoryName(it) }
             OptionChip(activeRefund, refundables, { item ->
                 if (item == null) if (refundables.isEmpty()) strings.choose("没有可退款原单", "No refundable expense") else strings.choose("请选择支出原单", "Select Original Expense")
-                else "${strings.day(item.date())} · ${item.note.ifBlank { names[item.categoryId] ?: strings.text(EntryType.EXPENSE.label) }} · ${if (hidden) "****" else moneyLabel(item.amountCents)}"
+                else {
+                    val label = strings.userText(item.note).ifBlank { names[item.categoryId] ?: strings.text(EntryType.EXPENSE.label) }
+                    "${strings.day(item.date())} · $label · ${if (hidden) "****" else moneyLabel(item.amountCents)}"
+                }
             }) { refundId = it?.id; if (it != null) accountId = it.accountId }
             if (remainingRefund != null) Row(verticalAlignment = Alignment.CenterVertically) {
                 Muted(strings.choose("余下可退  ", "Refundable  ")); MoneyText(remainingRefund)
@@ -409,7 +412,7 @@ internal fun QuickEntry(
                 }
             }
             if (tracking) {
-                val accounts = book.accounts.associate { it.id to it.name }
+                val accounts = book.accounts.associate { it.id to strings.userText(it.name) }
                 OptionChip(accountId, accounts.keys.toList(), { accounts[it] ?: strings.choose("选择账户", "Select Account") }) { accountId = it }
                 if (mode == EditMode.TRANSFER) OptionChip(targetId, accounts.keys.filter { it != accountId }, { accounts[it] ?: strings.choose("选择转入账户", "Select Destination Account") }) { targetId = it }
             }

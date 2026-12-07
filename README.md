@@ -3,12 +3,13 @@
 </h1>
 
 <h2 align="center">
-  <a href="https://github.com/Vinevil/MoreMoney/releases/download/v0.5.1/MoreMoney-0.6.0-install.apk">↓ 下载 APK · v0.5.1</a>
+  <a href="https://github.com/Vinevil/MoreMoney/releases/download/v0.6.0/MoreMoney-0.6.0-install.apk">↓ 下载 APK · v0.6.0</a>
 </h2>
 <p align="center">
-  Android 8.0+ · 3.47 MB · 可覆盖安装同签名旧版
+  Android 8.0+ · ARM64 · 131.78 MB · 可覆盖安装同签名旧版
   <br>
-  <a href="https://github.com/Vinevil/MoreMoney/releases/tag/v0.5.1">版本说明</a>
+  <a href="https://github.com/Vinevil/MoreMoney/releases/tag/v0.6.0">版本说明</a>
+  · <a href="https://github.com/Vinevil/MoreMoney/releases/tag/v0.5.1">v0.5.1 轻量版</a>
   · <a href="https://github.com/Vinevil/MoreMoney/releases/tag/apk-archive">历史安装包</a>
 </p>
 
@@ -27,8 +28,9 @@
 - [x] 账户追踪、转账、平账、心愿和周期记账
 - [x] 六套氛围主题、壁纸取色、首次引导和帮助中心
 - [x] 零网络权限、生物识别锁、本地导入与加密备份
+- [x] 端侧中英互译、双语搜索和原文编辑
 - [x] 自动化测试、Debug／Release 隐私门禁、同签名覆盖安装
-- [ ] 红米 HyperOS 真机验收 4×2 桌面小组件的动态日预算
+- [ ] 红米 HyperOS 真机验收 4×2 桌面小组件的双语显示
 
 ## 切换主题
 
@@ -58,7 +60,7 @@
 <details>
 <summary>构建命令与技术说明</summary>
 
-使用 JDK 17、Android SDK Platform 35 和 Android SDK Build Tools 35.0.0。项目使用 Kotlin、Jetpack Compose、Room、Hilt 和 Glance。可在 Android Studio 打开，也可在 Windows 项目根目录运行。
+使用 JDK 17、Android SDK Platform 35 和 Android SDK Build Tools 35.0.0。项目使用 Kotlin、Jetpack Compose、Room、Hilt、Glance 和 ONNX Runtime。双向模型和分词资源位于 `app/src/main/assets/nmt/`。可在 Android Studio 打开，也可在 Windows 项目根目录运行。
 
 ```powershell
 .\gradlew.bat :app:testDebugUnitTest
@@ -70,4 +72,4 @@ Debug APK 位于 `app/build/outputs/apk/debug/app-debug.apk`。打包前会检�
 
 </details>
 
-[产品需求](docs/PRD_与交互逻辑规范.md) · [UI 规范](docs/UI视觉规范与主题库.md) · [HyperOS 适配](docs/红米HyperOS专项适配与技术架构.md)
+[产品需求](docs/PRD_与交互逻辑规范.md) · [UI 规范](docs/UI视觉规范与主题库.md) · [HyperOS 适配](docs/红米HyperOS专项适配与技术架构.md) · [模型来源与许可](app/src/main/assets/nmt/NOTICE.txt)

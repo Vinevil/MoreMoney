@@ -111,7 +111,8 @@ object PlatformWidgets {
             if (book == null || settings.hidesWidgetFigures()) {
                 refresh(context, WidgetSnapshot(), today)
             } else {
-                val strings = AppStrings(resolveLanguage(settings.language, context.resources.configuration.locales[0]))
+                val translations = context.platformLanguageDependencies().translations().currentSnapshot()
+                val strings = AppStrings(resolveLanguage(settings.language, context.resources.configuration.locales[0]), translations)
                 refresh(context, book.widgetSnapshot(settings.trackAccounts, settings.redAsIncome, strings, zone, today), today)
             }
         }
