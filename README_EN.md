@@ -9,7 +9,7 @@
 [简体中文](README.md) · **English**
 
 <p>
-  <a href="https://github.com/Vinevil/MoreMoney/releases/tag/v0.6.0"><img src="https://img.shields.io/badge/Release-v0.6.0-2F6F4E?style=flat-square" alt="Release v0.6.0" /></a>
+  <a href="https://github.com/Vinevil/MoreMoney/releases/tag/v0.6.1"><img src="https://img.shields.io/badge/Release-v0.6.1-2F6F4E?style=flat-square" alt="Release v0.6.1" /></a>
   <img src="https://img.shields.io/badge/Android-8.0%2B%20(ARM64)-3DDC84?style=flat-square&logo=android&logoColor=white" alt="Android 8.0+ ARM64" />
   <img src="https://img.shields.io/badge/Kotlin-2.1%20%7C%20Compose-7F52FF?style=flat-square&logo=kotlin&logoColor=white" alt="Kotlin & Compose" />
   <img src="https://img.shields.io/badge/Privacy-Zero%20Network-1F2937?style=flat-square" alt="Zero Network Permission" />
@@ -21,9 +21,9 @@ An offline-first personal expense tracker for Android built for everyday life. N
 
 ## Download
 
-- **Standard Build (with On-Device ZH–EN Translation)**: [Download MoreMoney-0.6.0-install.apk](https://github.com/Vinevil/MoreMoney/releases/download/v0.6.0/MoreMoney-0.6.0-install.apk) (`Android 8.0+` · `ARM64` · `131.78 MB` · supports in-place upgrade over identically signed builds)
+- **Standard Build (with On-Device ZH–EN Translation)**: [Download MoreMoney-0.6.1-install.apk](https://github.com/Vinevil/MoreMoney/releases/download/v0.6.1/MoreMoney-0.6.1-install.apk) (`Android 8.0+` · `ARM64` · `131.90 MB` · supports in-place upgrade over identically signed builds)
 - **Lightweight Build**: [v0.5.1 Lightweight Release](https://github.com/Vinevil/MoreMoney/releases/tag/v0.5.1) (without bundled offline translation models)
-- **More Releases**: [v0.6.0 Release Notes](https://github.com/Vinevil/MoreMoney/releases/tag/v0.6.0) · [Historical APK Archive](https://github.com/Vinevil/MoreMoney/releases/tag/apk-archive)
+- **More Releases**: [v0.6.1 Release Notes](https://github.com/Vinevil/MoreMoney/releases/tag/v0.6.1) · [Historical APK Archive](https://github.com/Vinevil/MoreMoney/releases/tag/apk-archive)
 
 > A built-in **Demo Sandbox** is available on first launch. The app defaults to pure income/expense mode; multiple personal ledgers can be switched and managed from the top-left corner of the home screen.
 

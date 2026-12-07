@@ -78,7 +78,7 @@ fun AssetScreen(
             items(accounts, key = { it.id }) { account ->
                 InfoCard {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(strings.userText(account.name), Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                        Text(strings.userName(account.name), Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
                         val balance = book.balance(account.id)
                         if (account.type == AccountType.CREDIT && balance < 0L && !LocalHideMoney.current) {
                             MoneyText(-balance, color = LocalFinanceColors.current.expense, prefix = tr("待还 ", "Due "),
@@ -144,7 +144,7 @@ fun AssetScreen(
         items(book.goals, key = { "goal-${it.id}" }) { goal ->
             InfoCard {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    SectionTitle(strings.userText(goal.name))
+                    SectionTitle(strings.userName(goal.name))
                     FilledTonalButton(onClick = { goalForm = goal }) { Text(tr("更新进度", "Update Progress")) }
                 }
                 FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -217,7 +217,7 @@ fun AssetScreen(
                 else strings.choose("已保存平账调整", "Balance adjustment saved"))
         }) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(strings.userText(item.name), Modifier.weight(1f))
+                Text(strings.userName(item.name), Modifier.weight(1f))
                 ContextHelp(tr("余额平账", "Reconcile Balance"), tr("账面 ¥112，实际 ¥100，平账会生成 −¥12 调整并更新余额。调整独立于收支统计。", "A book balance of ¥112 and an actual balance of ¥100 create a −¥12 adjustment. Adjustments update the account balance and are excluded from income and expenses."))
             }
             Muted(tr("当前账面余额", "Current Book Balance"))

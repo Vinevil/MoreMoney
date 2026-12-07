@@ -42,16 +42,18 @@ class AppStrings(
     fun ledgerName(ledger: Ledger): String = when {
         ledger.id == LedgerRepository.DEFAULT_LEDGER_ID && ledger.name == "日常账本" -> choose(ledger.name, "Daily Ledger")
         ledger.isDemo && ledger.name == "演示沙盒" -> choose(ledger.name, "Demo Sandbox")
-        else -> userText(ledger.name)
+        else -> userName(ledger.name)
     }
 
     fun categoryName(category: Category): String {
-        val preset = category.presetAppearance() ?: return userText(category.name)
+        val preset = category.presetAppearance() ?: return userName(category.name)
         val usesOriginalName = if (category.parentId == null) category.name == preset.name else category.name in preset.children
-        return if (usesOriginalName) choose(category.name, englishCategories.getValue(category.name)) else userText(category.name)
+        return if (usesOriginalName) choose(category.name, englishCategories.getValue(category.name)) else userName(category.name)
     }
 
     fun userText(source: String): String = translated(source, language)
+
+    fun userName(source: String): String = translated(source, language, capitalizeWords = english)
 
     fun matchesUserText(source: String, query: String): Boolean {
         val compactQuery = query.filterNot(::wordSeparator)
@@ -60,9 +62,18 @@ class AppStrings(
         return matches(source) || TranslationText.opposite(source)?.let { matches(translated(source, it)) } == true
     }
 
-    private fun translated(source: String, target: EffectiveLanguage): String =
-        TranslationText.dictionary(source, target) ?: translations[TranslationKey(target, source)] ?: source
+    private fun translated(source: String, target: EffectiveLanguage, capitalizeWords: Boolean = false): String {
+        TranslationText.dictionary(source, target)?.let { return it }
+        val cached = translations[TranslationKey(target, source)] ?: return source
+        return if (capitalizeWords) nameWord.replace(cached) { match ->
+            val word = match.value
+            // Preserve acronyms and mixed-case names while capitalizing lowercase words.
+            if (word.any(Char::isUpperCase)) word else word.replaceFirstChar { it.titlecase(Locale.ROOT) }
+        } else cached
+    }
 }
+
+private val nameWord = Regex("""[\p{L}\p{N}][\p{L}\p{M}\p{N}]*(?:['’][\p{L}\p{M}\p{N}]+)*""")
 
 private fun wordSeparator(char: Char): Boolean = char.isWhitespace() || char in "-‐‑"
 

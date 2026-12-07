@@ -59,7 +59,10 @@ class OfflineTranslatorTest {
                 }
             }
             val ledger = Ledger(2L, readOriginal())
-            assertEquals(translated, languageEn.ledgerName(ledger))
+            assertEquals(translated, languageEn.userText(ledger.name))
+            val displayName = languageEn.ledgerName(ledger)
+            assertTrue(displayName.equals(translated, ignoreCase = true))
+            assertTrue(displayName.contains("Hotpot"))
             assertEquals(original, languageZh.ledgerName(ledger))
             assertEquals(original, readOriginal())
         }

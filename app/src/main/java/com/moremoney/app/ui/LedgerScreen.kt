@@ -144,7 +144,7 @@ fun LedgerScreen(book: BookData, onAdd: () -> Unit, onEntry: (Entry) -> Unit, on
                             { it?.let { kind -> strings.text(kind.label) } ?: strings.choose("全部", "All") }, { selectedType = it })
                         val categoryNames = book.categories.associate { it.id to (if (it.type == EntryType.INCOME)
                             strings.choose("[收] ", "[In] ") else strings.choose("[支] ", "[Out] ")) + strings.categoryName(it) }
-                        val accountNames = book.accounts.associate { it.id to strings.userText(it.name) }
+                        val accountNames = book.accounts.associate { it.id to strings.userName(it.name) }
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             OptionChip(selectedCategory, listOf(null) + categoryNames.keys, { categoryNames[it] ?: strings.choose("所有分类", "All Categories") }) { selectedCategory = it }
                             if (tracking) OptionChip(selectedAccount, listOf(null) + accountNames.keys, { accountNames[it] ?: strings.choose("所有账户", "All Accounts") }) { selectedAccount = it }
@@ -510,8 +510,8 @@ private fun entryTitle(strings: AppStrings, book: BookData, entry: Entry, catego
 private fun entryContext(strings: AppStrings, book: BookData, entry: Entry, tracking: Boolean): String? {
     val source = if (tracking) book.accounts.firstOrNull { it.id == entry.accountId }?.name else null
     val target = if (tracking) book.accounts.firstOrNull { it.id == entry.targetAccountId }?.name else null
-    val account = listOfNotNull(source, target).joinToString(" → ", transform = strings::userText).takeIf(String::isNotBlank)
-    val tags = book.tagNames(entry.id).joinToString(" ") { "#${strings.userText(it)}" }.takeIf(String::isNotBlank)
+    val account = listOfNotNull(source, target).joinToString(" → ", transform = strings::userName).takeIf(String::isNotBlank)
+    val tags = book.tagNames(entry.id).joinToString(" ") { "#${strings.userName(it)}" }.takeIf(String::isNotBlank)
     return listOfNotNull(account, tags).joinToString(" · ").takeIf(String::isNotBlank)
 }
 

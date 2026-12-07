@@ -627,7 +627,7 @@ private fun TagAndTopCard(book: BookData, entries: List<Entry>, onDetail: (StatD
             Muted(tr("这段时间没有带标签的账单。", "No tagged entries for this period."))
         } else {
             val matches = tagged.getValue(activeTag)
-            OptionChip(activeTag, tagged.keys.sorted(), { "#${strings.userText(it)}" }) { tag = it }
+            OptionChip(activeTag, tagged.keys.sorted(), { "#${strings.userName(it)}" }) { tag = it }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Column(Modifier.weight(1f)) {
                     val net = matches.sumOf(Entry::expenseImpact)
@@ -642,7 +642,7 @@ private fun TagAndTopCard(book: BookData, entries: List<Entry>, onDetail: (StatD
             FilledTonalButton(
                 onClick = {
                     onDetail(StatDetail({ labels ->
-                        val name = labels.userText(activeTag)
+                        val name = labels.userName(activeTag)
                         labels.choose("#$name 流水", "Entries for #$name")
                     }, matches))
                 },
@@ -699,7 +699,7 @@ private fun StatEntryRow(book: BookData, entry: Entry, onEntry: (Entry) -> Unit,
     val strings = LocalAppStrings.current
     val category = book.categories.firstOrNull { it.id == entry.categoryId }
     val source = if (LocalTrackAccounts.current) {
-        book.accounts.firstOrNull { it.id == entry.accountId }?.let { strings.userText(it.name) }
+        book.accounts.firstOrNull { it.id == entry.accountId }?.let { strings.userName(it.name) }
     } else null
     val note = entry.note.takeIf(String::isNotBlank)?.let(strings::userText)
     val finance = LocalFinanceColors.current

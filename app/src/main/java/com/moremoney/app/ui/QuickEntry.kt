@@ -412,7 +412,7 @@ internal fun QuickEntry(
                 }
             }
             if (tracking) {
-                val accounts = book.accounts.associate { it.id to strings.userText(it.name) }
+                val accounts = book.accounts.associate { it.id to strings.userName(it.name) }
                 OptionChip(accountId, accounts.keys.toList(), { accounts[it] ?: strings.choose("选择账户", "Select Account") }) { accountId = it }
                 if (mode == EditMode.TRANSFER) OptionChip(targetId, accounts.keys.filter { it != accountId }, { accounts[it] ?: strings.choose("选择转入账户", "Select Destination Account") }) { targetId = it }
             }

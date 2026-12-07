@@ -133,7 +133,7 @@ internal fun CategoryEditor(
         TextButton(onClick = { advanced = !advanced }) { Text(if (advanced) strings.choose("收起高级配色", "Hide Advanced Colors") else strings.choose("高级配色", "Advanced Colors")) }
         if (advanced) OutlinedTextField(hex, { hex = it.trim().take(7) }, label = { Text(strings.choose("颜色 #RRGGBB", "Color #RRGGBB")) }, singleLine = true)
         if (LocalTrackAccounts.current) {
-            val accounts = book.accounts.associate { it.id to strings.userText(it.name) }
+            val accounts = book.accounts.associate { it.id to strings.userName(it.name) }
             OptionChip(account, listOf(null) + accounts.keys, { accounts[it] ?: strings.choose("沿用上次账户", "Use Last Account") }) { account = it }
         }
     }

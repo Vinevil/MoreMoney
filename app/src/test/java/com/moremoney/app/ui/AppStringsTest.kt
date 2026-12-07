@@ -104,8 +104,8 @@ class AppStringsTest {
         val renamed = category.copy(name = "聚餐", icon = "preset/dining/material:dining")
         val renamedChild = renamed.copy(id = 8, name = "公司午饭", parentId = renamed.id)
         val translations = TranslationSnapshot(mapOf(
-            TranslationKey(EffectiveLanguage.EN, renamed.name) to "Group Dinner",
-            TranslationKey(EffectiveLanguage.EN, renamedChild.name) to "Office Lunch",
+            TranslationKey(EffectiveLanguage.EN, renamed.name) to "group dinner",
+            TranslationKey(EffectiveLanguage.EN, renamedChild.name) to "office lunch",
         ))
         val translated = AppStrings(EffectiveLanguage.EN, translations)
         assertEquals("Food & Drink", translated.categoryName(category))
@@ -114,5 +114,24 @@ class AppStringsTest {
         assertEquals("餐饮美食", chinese.categoryName(category))
         assertEquals("聚餐", chinese.categoryName(renamed))
         assertEquals("公司午饭", chinese.categoryName(renamedChild))
+    }
+
+    @Test fun englishNamesCapitalizeWordsAndKeepTheCachedTextForNotesAndSearch() {
+        val source = "给孩子买书和外带咖啡"
+        val cached = "  children's books & take-away café with iPhone and ICBC  "
+        val snapshot = TranslationSnapshot(mapOf(TranslationKey(EffectiveLanguage.EN, source) to cached))
+        val strings = AppStrings(EffectiveLanguage.EN, snapshot)
+
+        assertEquals("  Children's Books & Take-Away Café With iPhone And ICBC  ", strings.userName(source))
+        assertEquals(cached, strings.userText(source))
+        assertTrue(strings.matchesUserText(source, "BOOKS & TAKEAWAY"))
+        assertEquals(source, AppStrings(EffectiveLanguage.ZH, snapshot).userName(source))
+    }
+
+    @Test fun dictionaryBrandNamesAndAlreadyEnglishOriginalsKeepTheirCasing() {
+        assertEquals("BoCom", english.userName("交通银行"))
+        assertEquals("Yu'e Bao", english.userName("余额宝"))
+        assertEquals("my iCloud account", english.userName("my iCloud account"))
+        assertEquals("未命中缓存的分类", english.userName("未命中缓存的分类"))
     }
 }

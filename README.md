@@ -9,7 +9,7 @@
 **简体中文** · [English](README_EN.md)
 
 <p>
-  <a href="https://github.com/Vinevil/MoreMoney/releases/tag/v0.6.0"><img src="https://img.shields.io/badge/Release-v0.6.0-2F6F4E?style=flat-square" alt="Release v0.6.0" /></a>
+  <a href="https://github.com/Vinevil/MoreMoney/releases/tag/v0.6.1"><img src="https://img.shields.io/badge/Release-v0.6.1-2F6F4E?style=flat-square" alt="Release v0.6.1" /></a>
   <img src="https://img.shields.io/badge/Android-8.0%2B%20(ARM64)-3DDC84?style=flat-square&logo=android&logoColor=white" alt="Android 8.0+ ARM64" />
   <img src="https://img.shields.io/badge/Kotlin-2.1%20%7C%20Compose-7F52FF?style=flat-square&logo=kotlin&logoColor=white" alt="Kotlin & Compose" />
   <img src="https://img.shields.io/badge/Privacy-Zero%20Network-1F2937?style=flat-square" alt="Zero Network Permission" />
@@ -21,9 +21,9 @@
 
 ## 下载
 
-- **标准版（含端侧离线中英互译）**：[下载 MoreMoney-0.6.0-install.apk](https://github.com/Vinevil/MoreMoney/releases/download/v0.6.0/MoreMoney-0.6.0-install.apk)（Android 8.0+ · ARM64 · 131.78 MB · 支持同签名覆盖安装）
+- **标准版（含端侧离线中英互译）**：[下载 MoreMoney-0.6.1-install.apk](https://github.com/Vinevil/MoreMoney/releases/download/v0.6.1/MoreMoney-0.6.1-install.apk)（Android 8.0+ · ARM64 · 131.90 MB · 支持同签名覆盖安装）
 - **轻量版**：[v0.5.1 轻量版](https://github.com/Vinevil/MoreMoney/releases/tag/v0.5.1)（不含离线翻译模型，体积更小）
-- **更多版本**：[v0.6.0 版本说明](https://github.com/Vinevil/MoreMoney/releases/tag/v0.6.0) · [历史安装包归档](https://github.com/Vinevil/MoreMoney/releases/tag/apk-archive)
+- **更多版本**：[v0.6.1 版本说明](https://github.com/Vinevil/MoreMoney/releases/tag/v0.6.1) · [历史安装包归档](https://github.com/Vinevil/MoreMoney/releases/tag/apk-archive)
 
 > 首次打开可在**演示沙盒**中直接体验。默认进入纯收支模式，多个个人账本可从首页左上角切换和管理。
 
