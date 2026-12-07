@@ -31,8 +31,10 @@ import com.moremoney.app.platform.PlatformPrivacy
 import com.moremoney.app.platform.QuickAddTileService
 import com.moremoney.app.translation.LocalTranslations
 import com.moremoney.app.translation.OfflineTranslationManager
+import com.moremoney.app.ui.SubtleButton
 import com.moremoney.app.ui.theme.AppThemeStyle
 import com.moremoney.app.ui.theme.MoreMoneyTheme
+import com.moremoney.app.ui.theme.SeasonalTapBurstHost
 import com.moremoney.app.ui.AppStrings
 import com.moremoney.app.ui.LocalAppStrings
 import com.moremoney.app.ui.resolveLanguage
@@ -115,13 +117,15 @@ class MainActivity : FragmentActivity() {
                             selected.locked && (!authorized || !foreground) ->
                                 LedgerLockScreen(authenticating, authenticationError, ::beginAuthentication)
                             else -> CompositionLocalProvider(LocalLedgerPickers provides pickers) {
-                                MoreMoneyApp(
-                                    repository, preferences, offline, selected,
-                                    quickAddRequest, foregroundVersion, unlocked = true,
-                                    consumeQuickRequest = { quickAddRequest = 0 },
-                                    enableLock = { authorized = true },
-                                    editSession = editSession, navigation = navigation, translations = translations
-                                )
+                                SeasonalTapBurstHost {
+                                    MoreMoneyApp(
+                                        repository, preferences, offline, selected,
+                                        quickAddRequest, foregroundVersion, unlocked = true,
+                                        consumeQuickRequest = { quickAddRequest = 0 },
+                                        enableLock = { authorized = true },
+                                        editSession = editSession, navigation = navigation, translations = translations
+                                    )
+                                }
                             }
                         }
                     }
@@ -349,7 +353,7 @@ private fun LedgerLockScreen(authenticating: Boolean, error: String, onAuthentic
             }
         }
         Text(tr("有余记账已锁定", "MoreMoney Is Locked"), style = MaterialTheme.typography.headlineSmall)
-        Button(onClick = onAuthenticate, enabled = !authenticating, modifier = Modifier.heightIn(min = 48.dp)) {
+        SubtleButton(onClick = onAuthenticate, enabled = !authenticating, modifier = Modifier.heightIn(min = 48.dp)) {
             Text(if (authenticating) tr("正在验证", "Verifying") else tr("解锁账本", "Unlock Ledger"))
         }
         if (error.isNotBlank()) Text(strings.text(error), color = MaterialTheme.colorScheme.error)

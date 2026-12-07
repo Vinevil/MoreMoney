@@ -4,6 +4,8 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.AccountBalanceWallet
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -51,6 +53,7 @@ internal fun LedgerManager(
     books: List<BookData>,
     selectedId: Long,
     onClose: () -> Unit,
+    onCurrency: (Ledger) -> Unit,
     onRename: suspend (Ledger, String) -> Unit,
     onDelete: suspend (Ledger) -> Unit
 ) {
@@ -75,16 +78,20 @@ internal fun LedgerManager(
             ) {
                 Text(displayName, style = MaterialTheme.typography.titleMedium)
                 Muted(description)
+                ActionRow(
+                    Icons.Outlined.AccountBalanceWallet, tr("账本货币", "Ledger Currency"),
+                    subtitle = ledgerCurrencyLabel(ledger.currencySymbol), enabled = !busy
+                ) { onCurrency(ledger) }
                 if (ledger.canManageFromManager) Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)
                 ) {
-                    OutlinedButton(
+                    SubtleOutlinedButton(
                         onClick = { pending = LedgerAction.Rename(ledger.id) },
                         enabled = !busy,
                         modifier = Modifier.semantics { contentDescription = strings.choose("重命名账本「$displayName」", "Rename ledger “$displayName”") }
                     ) { Text(tr("重命名", "Rename")) }
-                    OutlinedButton(
+                    SubtleOutlinedButton(
                         onClick = { pending = LedgerAction.Delete(ledger.id) },
                         enabled = !busy,
                         modifier = Modifier.semantics { contentDescription = strings.choose("删除账本「$displayName」", "Delete ledger “$displayName”") }
@@ -93,7 +100,7 @@ internal fun LedgerManager(
             }
         }
         item {
-            OutlinedButton(onClick = onClose, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
+            SubtleOutlinedButton(onClick = onClose, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
                 Text(tr("完成", "Done"))
             }
         }
@@ -136,9 +143,9 @@ internal fun LedgerManager(
                 if (error.isNotEmpty()) Text(strings.text(error), color = MaterialTheme.colorScheme.error)
             }
         },
-        dismissButton = { OutlinedButton(onClick = dismiss, enabled = !busy) { Text(tr("取消", "Cancel")) } },
+        dismissButton = { SubtleOutlinedButton(onClick = dismiss, enabled = !busy) { Text(tr("取消", "Cancel")) } },
         confirmButton = {
-            Button(
+            SubtleButton(
                 enabled = !busy && (action is LedgerAction.Delete || (nameError == null && trimmed != target.ledger.name)),
                 colors = if (action is LedgerAction.Delete) ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
                     else ButtonDefaults.buttonColors(),

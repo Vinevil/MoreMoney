@@ -7,6 +7,9 @@ import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.luminance
 import com.moremoney.app.ui.theme.AppThemeStyle
 import com.moremoney.app.ui.theme.HyperGlassLight
+import com.moremoney.app.ui.theme.budgetCapsuleColors
+import com.moremoney.app.ui.theme.fabCrownSway
+import com.moremoney.app.ui.theme.fabPlusOffsetDp
 import com.moremoney.app.ui.theme.hasCardArtwork
 import com.moremoney.app.ui.theme.heroColors
 import com.moremoney.app.ui.theme.motionAllowed
@@ -21,6 +24,28 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class ThemeArtworkTest {
+    @Test fun plusOffsetOnlyBalancesTheThreeBotanicalCrowns() {
+        val centered = setOf(AppThemeStyle.HYPER_GLASS, AppThemeStyle.RU_CELADON,
+            AppThemeStyle.OBSIDIAN_GOLD, AppThemeStyle.DYNAMIC_WALLPAPER)
+        val lowered = setOf(AppThemeStyle.TURBO_CORAL, AppThemeStyle.MONET_LAVENDER, AppThemeStyle.EINK_MONO)
+        assertEquals(AppThemeStyle.entries.toSet(), centered + lowered)
+        centered.forEach { assertEquals(it.name, 0f, fabPlusOffsetDp(it), 0f) }
+        lowered.forEach { assertEquals(it.name, .6f, fabPlusOffsetDp(it), 0f) }
+    }
+
+    @Test fun crownSwayHasAThreePointEightSecondCycleAndOnlyRisesAboveRest() {
+        assertEquals(0f to 0f, fabCrownSway(0f))
+        assertEquals(-.8f to .8f, fabCrownSway(1.9f))
+        assertEquals(0f to 0f, fabCrownSway(3.8f))
+        for (i in 0..380) {
+            val seconds = i / 100f
+            val (dy, degrees) = fabCrownSway(seconds)
+            assertTrue(dy in -.8f..0f && degrees in 0f..0.8f)
+            assertEquals(-dy, degrees, .00001f)
+            assertEquals(dy, fabCrownSway(3.8f - seconds).first, .00001f)
+        }
+    }
+
     @Test fun snowPorcelainAndWinterSkyHaveDistinctLuminance() {
         val scheme = HyperGlassLight
         assertEquals(Color(0xFFD6E3F3), scheme.background)
@@ -147,6 +172,63 @@ class ThemeArtworkTest {
                 assertTrue(theme.displayName, (h.heroText.luminance() + .05f) / (panel.luminance() + .05f) >= 4.5f)
             }
         }
+    }
+
+    @Test fun budgetCapsuleMaintainsTextAndProgressContrastAcrossThemeGradientStops() {
+        val schemes = listOf(lightColorScheme(), darkColorScheme(), lightColorScheme(primary = Color.Yellow),
+            darkColorScheme(primary = Color.Black), lightColorScheme(primary = Color.White))
+        for (theme in AppThemeStyle.entries) for (scheme in schemes) {
+            val hero = heroColors(theme, scheme)
+            val tones = listOf(
+                "normal" to budgetCapsuleColors(theme, hero, scheme.primary, overMonth = false, warning = false),
+                "warning" to budgetCapsuleColors(theme, hero, scheme.primary, overMonth = false, warning = true),
+                "over budget" to budgetCapsuleColors(theme, hero, scheme.primary, overMonth = true, warning = false),
+            )
+            for ((tone, colors) in tones) {
+                assertTrue("${theme.displayName} $tone glass", colors.container.alpha < 1f)
+                val minimumFillContrast = if (theme == AppThemeStyle.DYNAMIC_WALLPAPER && tone == "warning") 3.6f else 3f
+                for (backdrop in listOf(hero.start, hero.middle, hero.end)) {
+                    val panel = colors.container.compositeOver(backdrop)
+                    val rail = colors.rail.compositeOver(panel)
+                    val actualFill = colors.fill.compositeOver(rail)
+                    val textContrast = contrast(colors.text, panel)
+                    val fillContrast = contrast(actualFill, panel)
+                    assertTrue("${theme.displayName} $tone text contrast $textContrast", textContrast >= 4.5f)
+                    assertTrue("${theme.displayName} $tone progress contrast $fillContrast", fillContrast >= minimumFillContrast)
+                }
+            }
+        }
+    }
+
+    @Test fun seasonalBudgetWarningsKeepTheirExactThemeTints() {
+        val expected = mapOf(
+            AppThemeStyle.HYPER_GLASS to Color(0xFF7DD3FC),
+            AppThemeStyle.TURBO_CORAL to Color(0xFFFCD34D),
+            AppThemeStyle.MONET_LAVENDER to Color(0xFFF9A8D4),
+            AppThemeStyle.RU_CELADON to Color(0xFF5EEAD4),
+            AppThemeStyle.OBSIDIAN_GOLD to Color(0xFFF59E0B),
+            AppThemeStyle.EINK_MONO to Color(0xFFCBD5E1),
+        )
+        val scheme = lightColorScheme()
+        for ((theme, tint) in expected) {
+            val colors = budgetCapsuleColors(theme, heroColors(theme, scheme), scheme.primary, overMonth = false, warning = true)
+            assertEquals(theme.displayName, tint, colors.fill)
+        }
+    }
+
+    @Test fun budgetCapsuleOnlyGivesPositiveProgressARoundedMinimumWidth() {
+        assertEquals(0f, budgetFillWidth(240f, -.2f, 4f), 0f)
+        assertEquals(0f, budgetFillWidth(240f, Float.NaN, 4f), 0f)
+        assertEquals(4f, budgetFillWidth(240f, .001f, 4f), 0f)
+        assertEquals(60f, budgetFillWidth(240f, .25f, 4f), 0f)
+        assertEquals(240f, budgetFillWidth(240f, 1.3f, 4f), 0f)
+        assertEquals(3f, budgetFillWidth(3f, .5f, 4f), 0f)
+    }
+
+    private fun contrast(first: Color, second: Color): Float {
+        val firstLuminance = first.luminance() + .05f
+        val secondLuminance = second.luminance() + .05f
+        return maxOf(firstLuminance, secondLuminance) / minOf(firstLuminance, secondLuminance)
     }
 }
 

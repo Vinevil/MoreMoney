@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.DirectionsBike
 import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material.icons.automirrored.rounded.TrendingUp
 import androidx.compose.material.icons.rounded.*
@@ -63,7 +64,7 @@ internal val categoryIcons by lazy {
         CategoryIconOption("bonus", "奖金", Icons.Rounded.EmojiEvents),
         CategoryIconOption("investment", "理财", Icons.AutoMirrored.Rounded.TrendingUp),
         CategoryIconOption("other_income", "其他收入", Icons.Rounded.AddCircle),
-        CategoryIconOption("bike", "骑行", Icons.Rounded.DirectionsBike),
+        CategoryIconOption("bike", "骑行", Icons.AutoMirrored.Rounded.DirectionsBike),
         CategoryIconOption("park", "游乐", Icons.Rounded.Attractions),
         CategoryIconOption("camera", "摄影", Icons.Rounded.CameraAlt),
         CategoryIconOption("holiday", "度假", Icons.Rounded.BeachAccess),

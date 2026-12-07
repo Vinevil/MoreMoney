@@ -1,6 +1,9 @@
 package com.moremoney.app.ui
 
+import androidx.compose.animation.animateColorAsState
+import android.text.format.Formatter
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -10,6 +13,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.AccountBalanceWallet
 import androidx.compose.material.icons.automirrored.outlined.HelpOutline
 import androidx.compose.material.icons.automirrored.rounded.Label
 import androidx.compose.material.icons.rounded.ExpandLess
@@ -22,6 +26,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -34,11 +39,11 @@ import com.moremoney.app.data.*
 import com.moremoney.app.domain.Money
 import com.moremoney.app.offline.OfflineData
 import com.moremoney.app.offline.OfflineSettings
-import com.moremoney.app.translation.TranslationProgress
+import com.moremoney.app.translation.OfflineTranslationManager
 import com.moremoney.app.ui.theme.AppThemeStyle
 import com.moremoney.app.ui.theme.ThemeBadge
 import com.moremoney.app.ui.theme.themePreview
-import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.launch
 
 @Composable
 fun Welcome(
@@ -100,8 +105,12 @@ fun Welcome(
                 SectionTitle(strings.choose("初始账户", "Starting Accounts"))
                 Muted(strings.choose("初始余额可以留空，默认为 0。之后可在资产页修改或平账。", "Leave the opening balance blank to start at zero. Edit or reconcile it later under Assets."))
                 starterAccounts.forEachIndexed { index, preset ->
+                    val interaction = remember { MutableInteractionSource() }
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Checkbox(checked[index], { checked = ArrayList(checked).apply { set(index, it) } })
+                        Checkbox(
+                            checked[index], { checked = ArrayList(checked).apply { set(index, it) } },
+                            modifier = Modifier.pressScale(interaction), interactionSource = interaction
+                        )
                         Text(strings.text(preset.name), modifier = Modifier.weight(1f))
                         if (checked[index]) OutlinedTextField(
                             balances[index], { balances = ArrayList(balances).apply { set(index, it.take(16)) } },
@@ -115,10 +124,10 @@ fun Welcome(
             }
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (step == 2 || replay) OutlinedButton(onBack, modifier = Modifier.heightIn(min = 48.dp)) {
+            if (step == 2 || replay) SubtleOutlinedButton(onBack, modifier = Modifier.heightIn(min = 48.dp)) {
                 Text(if (step == 1) strings.choose("返回账本", "Back to Ledger") else strings.choose("返回", "Back"))
             }
-            Button(
+            SubtleButton(
                 onClick = {
                     val setup = if (step == 2 && tracking && !replay) starterAccounts.mapIndexedNotNull { index, account ->
                         account.copy(initialBalanceCents = Money.parse(balances[index]) ?: 0L).takeIf { checked[index] }
@@ -134,14 +143,17 @@ fun Welcome(
 
 @Composable
 private fun ModeChoice(title: String, summary: String, selected: Boolean, onClick: () -> Unit) {
+    val interaction = remember { MutableInteractionSource() }
     Surface(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth().pressScale(interaction, .96f),
         shape = RoundedCornerShape(20.dp),
         color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface,
         border = if (selected) BorderStroke(2.dp, MaterialTheme.colorScheme.primary) else cardBorder(),
         shadowElevation = if (selected) 0.dp else 1.5.dp
     ) {
-        Row(Modifier.selectable(selected, role = Role.RadioButton, onClick = onClick).padding(14.dp),
+        Row(Modifier.selectable(
+            selected, interactionSource = interaction, indication = null, role = Role.RadioButton, onClick = onClick
+        ).padding(14.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             RadioButton(selected, onClick = null)
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -171,8 +183,10 @@ fun HelpDrawer(onClose: () -> Unit, onReplay: () -> Unit, sandbox: Boolean, onSw
         )
         articles.forEach { (title, body) ->
             val expanded = topic == title
+            val interaction = remember { MutableInteractionSource() }
             Surface(
-                onClick = { topic = if (expanded) null else title }, modifier = Modifier.fillMaxWidth(),
+                onClick = { topic = if (expanded) null else title }, modifier = Modifier.fillMaxWidth().pressScale(interaction, .96f),
+                interactionSource = interaction,
                 shape = RoundedCornerShape(14.dp), border = cardBorder(),
                 color = if (expanded) MaterialTheme.colorScheme.surfaceVariant else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = .48f)
             ) {
@@ -202,22 +216,24 @@ fun HelpDrawer(onClose: () -> Unit, onReplay: () -> Unit, sandbox: Boolean, onSw
                 }
             }
         }
-        Button(onReplay, Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(strings.choose("重新播放新手引导", "Replay Tutorial")) }
-        OutlinedButton(onSwitch, Modifier.fillMaxWidth()) { Text(if (sandbox) strings.choose("退出演示沙盒", "Leave Demo Sandbox") else strings.choose("进入演示沙盒", "Open Demo Sandbox")) }
-        if (sandbox) OutlinedButton(onClick = { clear = true }) { Text(strings.choose("清除示例账本", "Clear Demo Ledger"), color = MaterialTheme.colorScheme.error) }
+        SubtleButton(onReplay, Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(strings.choose("重新播放新手引导", "Replay Tutorial")) }
+        SubtleOutlinedButton(onSwitch, Modifier.fillMaxWidth()) { Text(if (sandbox) strings.choose("退出演示沙盒", "Leave Demo Sandbox") else strings.choose("进入演示沙盒", "Open Demo Sandbox")) }
+        if (sandbox) SubtleOutlinedButton(onClick = { clear = true }) { Text(strings.choose("清除示例账本", "Clear Demo Ledger"), color = MaterialTheme.colorScheme.error) }
     }
     if (clear) AlertDialog(
         onDismissRequest = { clear = false },
         title = { Text(strings.choose("清除示例账本？", "Clear Demo Ledger?")) },
         text = { Text(strings.choose("将删除演示沙盒内的练习记录和设置。", "This removes practice entries and settings from Demo Sandbox.")) },
-        confirmButton = { Button(onClick = { clear = false; clearDemo() }) { Text(strings.choose("清除", "Clear")) } },
-        dismissButton = { OutlinedButton(onClick = { clear = false }) { Text(strings.choose("取消", "Cancel")) } }
+        confirmButton = { SubtleButton(onClick = { clear = false; clearDemo() }) { Text(strings.choose("清除", "Clear")) } },
+        dismissButton = { SubtleOutlinedButton(onClick = { clear = false }) { Text(strings.choose("取消", "Cancel")) } }
     )
 }
 
 @Composable
 fun ThemeOptions(settings: AppSettings, onTheme: (AppThemeStyle) -> Unit) {
     val strings = LocalAppStrings.current
+    val motion = LocalUiMotion.current
+    val tick = rememberTick()
     val dark = when (settings.appearance) {
         Appearance.SYSTEM -> isSystemInDarkTheme()
         Appearance.LIGHT -> false
@@ -229,14 +245,26 @@ fun ThemeOptions(settings: AppSettings, onTheme: (AppThemeStyle) -> Unit) {
             options.forEach { theme ->
                 val selected = settings.theme == theme
                 val preview = themePreview(theme, dark)
+                val interaction = remember { MutableInteractionSource() }
+                val color by animateColorAsState(
+                    if (selected) colors.primaryContainer.copy(alpha = .46f) else colors.surfaceVariant.copy(alpha = .60f),
+                    uiTween(motion, 150), label = "theme card fill"
+                )
+                val borderColor by animateColorAsState(
+                    if (selected) colors.primary else colors.outline.copy(alpha = .6f),
+                    uiTween(motion, 150), label = "theme card border"
+                )
                 Surface(
-                    Modifier.weight(1f), shape = RoundedCornerShape(16.dp), color = colors.surfaceVariant.copy(alpha = .60f),
-                    border = if (selected) BorderStroke(2.dp, colors.primary) else cardBorder()
+                    Modifier.weight(1f).pressScale(interaction, .96f), shape = RoundedCornerShape(16.dp), color = color,
+                    border = BorderStroke(if (selected) 2.dp else 1.dp, borderColor)
                 ) {
-                    Box(Modifier.selectable(selected, role = Role.RadioButton) { onTheme(theme) }) {
+                    Box(Modifier.selectable(selected, interactionSource = interaction, indication = null, role = Role.RadioButton) {
+                        if (!selected) tick()
+                        onTheme(theme)
+                    }) {
                         Row(Modifier.heightIn(min = 66.dp).padding(start = 9.dp, top = 9.dp, bottom = 9.dp, end = 7.dp),
                             horizontalArrangement = Arrangement.spacedBy(7.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Surface(Modifier.size(31.dp), color = preview.background, shape = CircleShape,
+                            Surface(Modifier.size(31.dp).selectionPop(selected), color = preview.background, shape = CircleShape,
                                 border = BorderStroke(1.dp, colors.outline.copy(alpha = .65f))) {
                                 Box(contentAlignment = Alignment.Center) {
                                     if (theme == AppThemeStyle.DYNAMIC_WALLPAPER)
@@ -265,11 +293,12 @@ internal fun SettingsScreen(
     book: BookData,
     offline: OfflineData,
     onTheme: (AppThemeStyle) -> Unit,
-    translationProgress: StateFlow<TranslationProgress?>,
+    translations: OfflineTranslationManager,
     onAppearance: (Appearance) -> Unit,
     onLanguage: (AppLanguage) -> Unit,
     onShowIconLabels: (Boolean) -> Unit,
     onMotion: (Boolean) -> Unit,
+    onFabSeasonalCrown: (Boolean) -> Unit,
     onCategoryColors: (CategoryColorMode) -> Unit,
     onHidden: (Boolean) -> Unit,
     onColor: (Boolean) -> Unit,
@@ -282,6 +311,7 @@ internal fun SettingsScreen(
     onCredit: (Boolean) -> Unit,
     reminderHelp: @Composable () -> Unit,
     onHelp: () -> Unit,
+    onCurrency: () -> Unit,
     onCategories: () -> Unit,
     onTags: () -> Unit,
     onRules: () -> Unit,
@@ -318,6 +348,11 @@ internal fun SettingsScreen(
                 Muted(tr("静态保留卡片装饰和徽标。开启省电模式或关闭系统动画后，也会自动静止。",
                     "Still mode keeps card decorations and badges. Battery saver and disabled system animations also pause effects."))
             }
+            SettingSwitch(
+                tr("「＋」按钮季节顶饰", "Add Button Seasonal Crown"),
+                tr("让底栏「＋」显示当前季节主题的装饰。", "Decorate the bottom + button with the current seasonal theme."),
+                settings.fabSeasonalCrown, onFabSeasonalCrown,
+            )
             SectionTitle(tr("分类配色", "Category Colors"))
             SegmentedChoices(settings.categoryColorMode, CategoryColorMode.entries, {
                 strings.choose(it.label, when (it) {
@@ -334,10 +369,7 @@ internal fun SettingsScreen(
                     AppLanguage.EN -> "English"
                 }
             }, onLanguage)
-            val progress by translationProgress.collectAsStateWithLifecycle()
-            progress?.let {
-                Muted(strings.choose("正在本机离线翻译 ${it.completed}/${it.total}…", "Translating locally ${it.completed}/${it.total}…"))
-            }
+            TranslationStorageSettings(translations)
             SectionTitle(tr("明暗外观", "Light or Dark"))
             SegmentedChoices(settings.appearance, Appearance.entries, {
                 strings.choose(it.label, when (it) {
@@ -355,7 +387,8 @@ internal fun SettingsScreen(
                 settings.showIconLabels, onShowIconLabels
             )
             SettingSwitch(tr("红收绿支", "Red Income, Green Expenses"), tr("关闭时使用红支绿收", "Turn off for green income and red expenses"), settings.redAsIncome, onColor)
-            SettingSwitch(tr("按键触感", "Key Haptics"), tr("使用系统触觉反馈", "Use system haptic feedback"), settings.haptics, onHaptics)
+            SettingSwitch(tr("按键触感", "Key Haptics"), tr("使用系统触觉反馈", "Use system haptic feedback"), settings.haptics, onHaptics,
+                tickOnChange = false)
         }
         InfoCard {
             SectionTitle(tr("生物识别与防窥", "Biometrics and Privacy"))
@@ -381,6 +414,11 @@ internal fun SettingsScreen(
         )
         InfoCard {
             SectionTitle(tr("账本与帮助", "Ledger and Help"))
+            ActionRow(
+                Icons.Outlined.AccountBalanceWallet, tr("当前账本货币", "Ledger Currency"),
+                subtitle = ledgerCurrencyLabel(book.ledger.currencySymbol), onClick = onCurrency
+            )
+            ActionDivider()
             ActionRow(Icons.Rounded.Tune, tr("分类管理", "Manage Categories"), onClick = onCategories)
             ActionDivider()
             ActionRow(Icons.AutoMirrored.Rounded.Label, tr("标签管理", "Manage Tags"), onClick = onTags)
@@ -393,12 +431,98 @@ internal fun SettingsScreen(
 }
 
 @Composable
-private fun SettingSwitch(title: String, subtitle: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+private fun TranslationStorageSettings(translations: OfflineTranslationManager) {
+    val strings = LocalAppStrings.current
+    val context = LocalContext.current
+    val usage by translations.storage.collectAsStateWithLifecycle()
+    val progress by translations.progress.collectAsStateWithLifecycle()
+    val scope = rememberCoroutineScope()
+    var confirm by rememberSaveable { mutableStateOf(false) }
+    var clearTranslations by rememberSaveable { mutableStateOf(false) }
+    var clearing by remember { mutableStateOf(false) }
+    var clearFailed by remember { mutableStateOf(false) }
+    val models = Formatter.formatShortFileSize(context, usage.modelBytes)
+    val cache = Formatter.formatShortFileSize(context, usage.cacheBytes)
+    val total = Formatter.formatShortFileSize(context, usage.modelBytes + usage.cacheBytes)
+    val clearLabel = strings.choose("清理离线翻译缓存／模型", "Clear Offline Translation Data")
+
+    Muted(strings.choose("离线翻译占用 $total · 模型 $models · 译文缓存 $cache",
+        "Offline storage $total · Models $models · Cached translations $cache"))
+    if (!clearing) progress?.let {
+        Muted(strings.choose("正在本机离线翻译 ${it.completed}/${it.total}…", "Translating locally ${it.completed}/${it.total}…"))
+    }
+    SubtleOutlinedButton(
+        onClick = {
+            clearTranslations = false
+            confirm = true
+        },
+        enabled = !clearing && (usage.modelBytes > 0L || usage.cacheBytes > 0L || progress != null)
+    ) {
+        Text(if (clearing) strings.choose("正在清理…", "Clearing…") else clearLabel)
+    }
+    if (clearFailed) Text(
+        strings.choose("清理未完成，请重试。", "Cleanup couldn't finish. Try again."),
+        color = MaterialTheme.colorScheme.error,
+        style = MaterialTheme.typography.bodySmall
+    )
+    if (confirm) AlertDialog(
+        onDismissRequest = { confirm = false },
+        title = { Text(clearLabel) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(strings.choose(
+                    "将删除已解压的模型，账本原文和记账数据会保留。下次切换语言需要翻译时，模型会从安装包自动重建。",
+                    "This removes the extracted models and keeps your original ledger data. The app rebuilds the models from bundled files when you switch languages and need a translation."
+                ))
+                val interaction = remember { MutableInteractionSource() }
+                Row(
+                    Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                        .toggleable(
+                            clearTranslations, interactionSource = interaction, indication = null,
+                            role = Role.Checkbox, onValueChange = { clearTranslations = it }
+                        )
+                        .pressScale(interaction, .96f),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Checkbox(clearTranslations, onCheckedChange = null)
+                    Text(strings.choose("同时清除已缓存的译文", "Also clear cached translations"))
+                }
+            }
+        },
+        confirmButton = {
+            SubtleButton(onClick = {
+                val includeCache = clearTranslations
+                confirm = false
+                clearFailed = false
+                clearing = true
+                scope.launch {
+                    try {
+                        clearFailed = !translations.clearStorage(includeCache)
+                    } finally {
+                        clearing = false
+                    }
+                }
+            }) { Text(strings.choose("清理", "Clear")) }
+        },
+        dismissButton = { SubtleOutlinedButton(onClick = { confirm = false }) { Text(strings.choose("取消", "Cancel")) } }
+    )
+}
+
+@Composable
+private fun SettingSwitch(
+    title: String, subtitle: String, checked: Boolean, onChange: (Boolean) -> Unit, tickOnChange: Boolean = true
+) {
+    val tick = rememberTick()
+    val interaction = remember { MutableInteractionSource() }
     Surface(
-        Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp),
+        Modifier.fillMaxWidth().pressScale(interaction, .96f), shape = RoundedCornerShape(14.dp),
         color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = .58f), border = cardBorder()
     ) {
-        Row(Modifier.toggleable(checked, role = Role.Switch, onValueChange = onChange).padding(horizontal = 11.dp, vertical = 6.dp),
+        Row(Modifier.toggleable(checked, interactionSource = interaction, indication = null, role = Role.Switch) { value ->
+            if (tickOnChange) tick()
+            onChange(value)
+        }.padding(horizontal = 11.dp, vertical = 6.dp),
             horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)

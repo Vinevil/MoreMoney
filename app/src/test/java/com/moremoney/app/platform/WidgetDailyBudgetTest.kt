@@ -1,5 +1,7 @@
 package com.moremoney.app.platform
 
+import androidx.datastore.preferences.core.mutablePreferencesOf
+import androidx.datastore.preferences.core.stringPreferencesKey
 import com.moremoney.app.R
 import com.moremoney.app.data.BookData
 import com.moremoney.app.data.Budget
@@ -8,6 +10,7 @@ import com.moremoney.app.data.EntryType
 import com.moremoney.app.data.Ledger
 import com.moremoney.app.domain.DailyBudgetResult
 import com.moremoney.app.domain.DailyBudgetState
+import com.moremoney.app.domain.formatLedgerMoney
 import com.moremoney.app.platform.PlatformWidgets.widgetSnapshot
 import com.moremoney.app.ui.AppStrings
 import com.moremoney.app.ui.EffectiveLanguage
@@ -62,6 +65,24 @@ class WidgetDailyBudgetTest {
             R.string.platform_widget_budget_over_month,
             widgetBudgetTitle(DailyBudgetResult(DailyBudgetState.OVER_MONTHLY_BUDGET, 100, monthEndsToday = true))
         )
+    }
+
+    @Test
+    fun widgetSnapshotPersistsLedgerCurrencyWithExactAmountsAndReadsLegacySnapshots() {
+        val euroBook = book.copy(ledger = book.ledger.copy(currencySymbol = "€"), entries = listOf(expense(1, today, 300)))
+        val euro = euroBook.widgetSnapshot(false, false, AppStrings(EffectiveLanguage.ZH), zone, today)
+        val prefs = mutablePreferencesOf()
+        PlatformWidgets.writeSnapshot(prefs, euro, today)
+        val restored = PlatformWidgets.readSnapshot(prefs, today)
+        assertEquals(euro, restored)
+        assertEquals("−€3.00", restored.recent.single().amountLabel(restored.currencySymbol))
+        assertEquals("€147.00", formatLedgerMoney(restored.budget!!.amountCents, restored.currencySymbol))
+
+        prefs.remove(stringPreferencesKey("currency_symbol"))
+        assertEquals("¥", PlatformWidgets.readSnapshot(prefs, today).currencySymbol)
+
+        PlatformWidgets.writeSnapshot(prefs, WidgetSnapshot(), today)
+        assertEquals(WidgetSnapshot(), PlatformWidgets.readSnapshot(prefs, today))
     }
 
     private fun expense(id: Long, day: LocalDate, cents: Long): Entry = Entry(

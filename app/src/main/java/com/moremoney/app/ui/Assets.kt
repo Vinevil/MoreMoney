@@ -1,10 +1,13 @@
 @file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 package com.moremoney.app.ui
 
+import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
@@ -12,13 +15,21 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.moremoney.app.data.*
 import com.moremoney.app.domain.Money
 import com.moremoney.app.domain.progressPercent
 import com.moremoney.app.ui.theme.LocalFinanceColors
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.YearMonth
@@ -35,19 +46,47 @@ fun AssetScreen(
 ) {
     val tracking = LocalTrackAccounts.current
     val strings = LocalAppStrings.current
+    val symbol = LocalCurrencySymbol.current
+    val motion = LocalUiMotion.current
+    val focusColor = MaterialTheme.colorScheme.primary
+    val listState = rememberLazyListState()
+    val focusStrength = remember(book.ledger.id) { Animatable(0f) }
+    var focusRequest by remember(book.ledger.id) { mutableStateOf<BudgetFocusRequest?>(null) }
     var accountForm by remember { mutableStateOf<Account?>(null) }
     var reconcile by remember { mutableStateOf<Account?>(null) }
     var budgetForm by remember { mutableStateOf<Budget?>(null) }
     var goalForm by remember { mutableStateOf<Goal?>(null) }
     var pickingMonth by rememberSaveable(book.ledger.id) { mutableStateOf(false) }
     val month = targetMonth ?: selectedMonth ?: currentMonthSelection()
-    LaunchedEffect(book.ledger.id, targetMonth) {
-        targetMonth?.let(onMonthSelected)
+    val accountGroups = remember(book.accounts) { book.accounts.groupBy { it.type }.toSortedMap() }
+    val budgetSectionIndex = if (tracking) 2 + accountGroups.size + book.accounts.size else 0
+    val budgets = remember(book.budgets, month) {
+        book.budgets.filter { it.yearMonth == month.toString() }.sortedBy { it.categoryId }
     }
-    val monthlyEntries = book.entries.filter { YearMonth.from(it.date()) == month }
+    val monthlyEntries = remember(book.entries, month) { book.entries.filter { YearMonth.from(it.date()) == month } }
+    val focus = focusRequest
+    val monthIsFocused = focus?.month == month
+    LaunchedEffect(book.ledger.id, targetMonth) {
+        if (targetMonth != null) {
+            focusRequest = BudgetFocusRequest(targetMonth)
+            onMonthSelected(targetMonth)
+        }
+    }
+    LaunchedEffect(focus) {
+        if (focus != null) listState.requestScrollToItem(budgetSectionIndex)
+    }
+    LaunchedEffect(focus, motion) {
+        if (focus == null) return@LaunchedEffect
+        focusStrength.snapTo(if (motion) 0f else 1f)
+        if (motion) focusStrength.animateTo(1f, uiTween(true, 180))
+        delay(if (motion) 500L else 900L)
+        if (motion) focusStrength.animateTo(0f, uiTween(true, 220)) else focusStrength.snapTo(0f)
+        focusRequest = null
+    }
 
     LazyColumn(
         Modifier.fillMaxSize(),
+        state = listState,
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = LocalBottomBarScrollPadding.current),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
@@ -70,10 +109,10 @@ fun AssetScreen(
         if (tracking) item {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 SectionTitle(tr("资金账户", "Accounts"))
-                FilledTonalButton(onClick = { accountForm = Account(ledgerId = book.ledger.id, name = "", type = AccountType.CASH) }) { Text(tr("+ 添加账户", "+ Add Account")) }
+                SubtleTonalButton(onClick = { accountForm = Account(ledgerId = book.ledger.id, name = "", type = AccountType.CASH) }) { Text(tr("+ 添加账户", "+ Add Account")) }
             }
         }
-        if (tracking) book.accounts.groupBy { it.type }.toSortedMap().forEach { (type, accounts) ->
+        if (tracking) accountGroups.forEach { (type, accounts) ->
             item { Muted(strings.text(type.label)) }
             items(accounts, key = { it.id }) { account ->
                 InfoCard {
@@ -93,21 +132,29 @@ fun AssetScreen(
                         if (dates.isNotEmpty()) Muted(dates.joinToString(" · "))
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        FilledTonalButton(onClick = { reconcile = account }) { Text(tr("余额平账", "Reconcile Balance")) }
-                        OutlinedButton(onClick = { accountForm = account }) { Text(tr("账户设置", "Account Settings")) }
+                        SubtleTonalButton(onClick = { reconcile = account }) { Text(tr("余额平账", "Reconcile Balance")) }
+                        SubtleOutlinedButton(onClick = { accountForm = account }) { Text(tr("账户设置", "Account Settings")) }
                     }
                 }
             }
         }
-        item {
+        item(key = "budget-section") {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 SectionTitle(tr("信封预算", "Envelope Budgets"))
-                FilledTonalButton(onClick = { budgetForm = Budget(ledgerId = book.ledger.id, yearMonth = month.toString(), limitCents = 0) }) { Text(tr("+ 添加预算", "+ Add Budget")) }
+                SubtleTonalButton(
+                    onClick = { budgetForm = Budget(ledgerId = book.ledger.id, yearMonth = month.toString(), limitCents = 0) },
+                    modifier = if (monthIsFocused && budgets.isNotEmpty() && budgets.none { it.categoryId == null }) {
+                        Modifier.budgetFocus(focusColor, 24.dp) { focusStrength.value }
+                    } else Modifier
+                ) { Text(tr("+ 添加预算", "+ Add Budget")) }
             }
             MonthPickerBar(month, onMonthSelected, { pickingMonth = true }, Modifier.fillMaxWidth())
         }
-        val budgets = book.budgets.filter { it.yearMonth == month.toString() }.sortedBy { it.categoryId }
-        if (budgets.isEmpty()) item { InfoCard { Muted(tr("可设全月总预算，也可为某个支出分类单独设定额度。", "Set a total monthly budget or a limit for an expense category.")) } }
+        if (budgets.isEmpty()) item {
+            InfoCard(if (monthIsFocused) Modifier.budgetFocus(focusColor) { focusStrength.value } else Modifier) {
+                Muted(tr("可设全月总预算，也可为某个支出分类单独设定额度。", "Set a total monthly budget or a limit for an expense category."))
+            }
+        }
         items(budgets, key = { "budget-${it.id}" }) { budget ->
             val category = book.categories.firstOrNull { it.id == budget.categoryId }
             val children = book.categories.filter { it.parentId == budget.categoryId }.map { it.id }.toSet()
@@ -115,10 +162,10 @@ fun AssetScreen(
                 .sumOf(Entry::expenseImpact)
             val used = spent.coerceAtLeast(0)
             val fraction = ratio(used, budget.limitCents)
-            InfoCard {
+            InfoCard(if (monthIsFocused && budget.categoryId == null) Modifier.budgetFocus(focusColor) { focusStrength.value } else Modifier) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                     SectionTitle(category?.let(strings::categoryName) ?: tr("月度总预算", "Total Monthly Budget"))
-                    FilledTonalButton(onClick = { budgetForm = budget }) { Text(tr("调整", "Edit")) }
+                    SubtleTonalButton(onClick = { budgetForm = budget }) { Text(tr("调整", "Edit")) }
                 }
                 val hidden = LocalHideMoney.current
                 FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
@@ -138,14 +185,14 @@ fun AssetScreen(
         item {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 SectionTitle(tr("心愿存钱罐", "Savings Goals"))
-                FilledTonalButton(onClick = { goalForm = Goal(ledgerId = book.ledger.id, name = "", targetCents = 0) }) { Text(tr("+ 添加心愿", "+ Add Goal")) }
+                SubtleTonalButton(onClick = { goalForm = Goal(ledgerId = book.ledger.id, name = "", targetCents = 0) }) { Text(tr("+ 添加心愿", "+ Add Goal")) }
             }
         }
         items(book.goals, key = { "goal-${it.id}" }) { goal ->
             InfoCard {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                     SectionTitle(strings.userName(goal.name))
-                    FilledTonalButton(onClick = { goalForm = goal }) { Text(tr("更新进度", "Update Progress")) }
+                    SubtleTonalButton(onClick = { goalForm = goal }) { Text(tr("更新进度", "Update Progress")) }
                 }
                 FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     MoneyText(goal.savedCents, prefix = tr("已存 ", "Saved "))
@@ -161,7 +208,7 @@ fun AssetScreen(
         if (!tracking) item {
             InfoCard {
                 Muted(tr("需要分别查看银行卡和零钱余额？可在「我的」开启资产模式。", "To track balances for individual accounts, turn on asset mode in Settings."))
-                OutlinedButton(onClick = onOpenModeSettings) { Text(tr("查看记账模式", "View Tracking Mode")) }
+                SubtleOutlinedButton(onClick = onOpenModeSettings) { Text(tr("查看记账模式", "View Tracking Mode")) }
             }
         }
     }
@@ -197,14 +244,18 @@ fun AssetScreen(
         ) {
             OutlinedTextField(name, { name = it.take(40) }, label = { Text(tr("名称", "Name")) }, singleLine = true)
             OptionChip(type, AccountType.entries, { strings.text(it.label) }) { type = it }
-            AmountField(opening, { opening = it }, tr("初始余额（元）", "Opening Balance (¥)"))
+            AmountField(opening, { opening = it }, "初始余额", "Opening Balance")
             if (type == AccountType.CREDIT) {
-                AmountField(limit, { limit = it }, tr("信用额度（元）", "Credit Limit (¥)"))
+                AmountField(limit, { limit = it }, "信用额度", "Credit Limit")
                 OutlinedTextField(billing, { billing = it.take(2) }, label = { Text(tr("账单日（可留空）", "Statement Day (Optional)")) }, singleLine = true)
                 OutlinedTextField(repayment, { repayment = it.take(2) }, label = { Text(tr("还款日（可留空）", "Payment Day (Optional)")) }, singleLine = true)
                 ContextHelp(tr("账单与还款提醒", "Statement and Payment Reminders"), tr("例如把账单日填为 5、还款日填为 15，开启本地提醒后每月在这两天提醒。遇到没有该日期的月份，按月末提醒。", "For example, set the statement day to 5 and the payment day to 15. Local reminders run on those days or on the last day of a shorter month."))
             }
-            Row(verticalAlignment = Alignment.CenterVertically) { Checkbox(included, { included = it }); Text(tr("计入净资产", "Include in Net Worth")) }
+            val interaction = remember { MutableInteractionSource() }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Checkbox(included, { included = it }, modifier = Modifier.pressScale(interaction), interactionSource = interaction)
+                Text(tr("计入净资产", "Include in Net Worth"))
+            }
         }
     }
 
@@ -218,11 +269,14 @@ fun AssetScreen(
         }) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(strings.userName(item.name), Modifier.weight(1f))
-                ContextHelp(tr("余额平账", "Reconcile Balance"), tr("账面 ¥112，实际 ¥100，平账会生成 −¥12 调整并更新余额。调整独立于收支统计。", "A book balance of ¥112 and an actual balance of ¥100 create a −¥12 adjustment. Adjustments update the account balance and are excluded from income and expenses."))
+                ContextHelp(tr("余额平账", "Reconcile Balance"), tr(
+                    "账面 ${symbol}112，实际 ${symbol}100，平账会生成 −${symbol}12 调整并更新余额。调整独立于收支统计。",
+                    "A book balance of ${symbol}112 and an actual balance of ${symbol}100 create a −${symbol}12 adjustment. Adjustments update the account balance and are excluded from income and expenses."
+                ))
             }
             Muted(tr("当前账面余额", "Current Book Balance"))
             MoneyText(balance)
-            AmountField(actual, { actual = it }, tr("实际余额（元）", "Actual Balance (¥)"))
+            AmountField(actual, { actual = it }, "实际余额", "Actual Balance")
             Money.parse(actual)?.let {
                 val delta = it - balance
                 MoneyText(delta, prefix = when { delta > 0 -> tr("调增 +", "Increase +"); delta < 0 -> tr("调减 ", "Decrease "); else -> tr("无需调整 ", "No adjustment ") },
@@ -243,7 +297,7 @@ fun AssetScreen(
             Text(strings.month(YearMonth.parse(item.yearMonth)))
             if (item.id == 0L) OptionChip(category, listOf(null) + categories.keys, { categories[it] ?: totalLabel }) { category = it }
             else Text(categories[category] ?: totalLabel)
-            AmountField(limit, { limit = it }, tr("预算额度（元）", "Budget Limit (¥)"))
+            AmountField(limit, { limit = it }, "预算额度", "Budget Limit")
         }
     }
 
@@ -255,9 +309,26 @@ fun AssetScreen(
             repository.saveGoal(item.copy(name = name, targetCents = requiredAmount(target, "目标金额"), savedCents = requiredAmount(saved, "已存金额")))
         }, onRemove = if (item.id == 0L) null else ({ repository.deleteGoal(book.ledger.id, item.id) })) {
             OutlinedTextField(name, { name = it.take(40) }, label = { Text(tr("心愿名称", "Goal Name")) }, singleLine = true)
-            AmountField(target, { target = it }, tr("目标金额（元）", "Target Amount (¥)"))
-            AmountField(saved, { saved = it }, tr("已存金额（元）", "Saved Amount (¥)"))
+            AmountField(target, { target = it }, "目标金额", "Target Amount")
+            AmountField(saved, { saved = it }, "已存金额", "Saved Amount")
         }
+    }
+}
+
+private class BudgetFocusRequest(val month: YearMonth)
+
+private fun Modifier.budgetFocus(color: Color, radius: Dp = 20.dp, strength: () -> Float): Modifier = drawWithContent {
+    drawContent()
+    val alpha = strength() * .65f
+    val stroke = 1.5.dp.toPx()
+    if (alpha > 0f && size.width > stroke && size.height > stroke) {
+        drawRoundRect(
+            color = color.copy(alpha = alpha),
+            topLeft = Offset(stroke / 2f, stroke / 2f),
+            size = Size(size.width - stroke, size.height - stroke),
+            cornerRadius = CornerRadius(radius.toPx()),
+            style = Stroke(stroke)
+        )
     }
 }
 
@@ -269,9 +340,9 @@ fun CategoryManager(book: BookData, repository: LedgerRepository, onDismiss: () 
     val scope = rememberCoroutineScope()
     Sheet(tr("分类管理", "Manage Categories"), onDismiss) {
         Row {
-            FilledTonalButton(onClick = { editing = Category(ledgerId = book.ledger.id, name = "", type = EntryType.EXPENSE) }) { Text(tr("+ 支出分类", "+ Expense Category")) }
+            SubtleTonalButton(onClick = { editing = Category(ledgerId = book.ledger.id, name = "", type = EntryType.EXPENSE) }) { Text(tr("+ 支出分类", "+ Expense Category")) }
             Spacer(Modifier.width(8.dp))
-            FilledTonalButton(onClick = { editing = Category(ledgerId = book.ledger.id, name = "", type = EntryType.INCOME) }) { Text(tr("+ 收入分类", "+ Income Category")) }
+            SubtleTonalButton(onClick = { editing = Category(ledgerId = book.ledger.id, name = "", type = EntryType.INCOME) }) { Text(tr("+ 收入分类", "+ Income Category")) }
         }
         Muted(tr("长按分类并向上或向下拖动，可在同级内调整顺序。", "Hold and drag to reorder categories within the same level."))
         book.categories.groupBy { it.type }.forEach { (type, groups) ->
@@ -303,10 +374,10 @@ fun CategoryManager(book: BookData, repository: LedgerRepository, onDismiss: () 
                     ) {
                         CategoryMark(category, modifier = Modifier.padding(end = 8.dp), size = 34.dp)
                         Text(strings.categoryName(category), Modifier.weight(1f))
-                        if (category.presetAppearance() == null) TextButton(onClick = { removing = category }) {
+                        if (category.presetAppearance() == null) SubtleTextButton(onClick = { removing = category }) {
                             Text(tr("删除", "Delete"), color = MaterialTheme.colorScheme.error)
                         }
-                        OutlinedButton(onClick = { editing = category }) { Text(tr("编辑", "Edit")) }
+                        SubtleOutlinedButton(onClick = { editing = category }) { Text(tr("编辑", "Edit")) }
                     }
                 }
             }
@@ -355,14 +426,14 @@ fun RulesManager(book: BookData, repository: LedgerRepository, onDismiss: () -> 
                 val remaining = rule.remainingOccurrences?.let { strings.choose("余 $it 期", "$it remaining") }
                 Muted(listOfNotNull(strings.text(rule.interval.label), status, remaining).joinToString(" · "))
                 Row {
-                    if (rule.isActive || rule.remainingOccurrences != 0) FilledTonalButton(onClick = {
+                    if (rule.isActive || rule.remainingOccurrences != 0) SubtleTonalButton(onClick = {
                         scope.launch {
                             try { repository.saveRecurringRule(rule.copy(isActive = !rule.isActive)) }
                             catch (cancelled: CancellationException) { throw cancelled }
                             catch (failure: Exception) { onMessage(strings.text(friendlyError(failure))) }
                         }
                     }) { Text(if (rule.isActive) tr("暂停", "Pause") else tr("启用", "Enable")) }
-                    OutlinedButton(onClick = { editing = rule }) { Text(tr("删除", "Delete")) }
+                    SubtleOutlinedButton(onClick = { editing = rule }) { Text(tr("删除", "Delete")) }
                 }
             }
         }
@@ -407,21 +478,22 @@ fun FormDialog(
                 if (error.isNotBlank()) Text(strings.text(error), color = MaterialTheme.colorScheme.error)
             }
         },
-        confirmButton = { Button(onClick = { run(onSubmit) }, enabled = !busy && submitEnabled) { Text(tr("确定", "OK")) } },
+        confirmButton = { SubtleButton(onClick = { run(onSubmit) }, enabled = !busy && submitEnabled) { Text(tr("确定", "OK")) } },
         dismissButton = {
             Row {
-                if (onRemove != null) OutlinedButton(onClick = { run(onRemove) }, enabled = !busy) { Text(tr("删除", "Delete"), color = MaterialTheme.colorScheme.error) }
-                OutlinedButton(onClick = onClose, enabled = !busy) { Text(tr("取消", "Cancel")) }
+                if (onRemove != null) SubtleOutlinedButton(onClick = { run(onRemove) }, enabled = !busy) { Text(tr("删除", "Delete"), color = MaterialTheme.colorScheme.error) }
+                SubtleOutlinedButton(onClick = onClose, enabled = !busy) { Text(tr("取消", "Cancel")) }
             }
         }
     )
 }
 
 @Composable
-private fun AmountField(value: String, onChange: (String) -> Unit, label: String) {
+private fun AmountField(value: String, onChange: (String) -> Unit, chineseLabel: String, englishLabel: String) {
+    val symbol = LocalCurrencySymbol.current
     OutlinedTextField(
         value, { onChange(it.take(17)) },
-        label = { Text(label) },
+        label = { Text(tr("$chineseLabel（$symbol）", "$englishLabel ($symbol)")) },
         textStyle = MaterialTheme.typography.bodyLarge.copy(fontFeatureSettings = "tnum"),
         singleLine = true,
         isError = value.isNotBlank() && Money.parse(value) == null

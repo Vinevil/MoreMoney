@@ -34,6 +34,7 @@ private const val USER_LEDGER_FILTER =
     "id = :ledgerId AND id > ${LedgerRepository.DEFAULT_LEDGER_ID} AND isDemo = 0"
 internal const val DELETE_USER_LEDGER = "DELETE FROM ledgers WHERE $USER_LEDGER_FILTER"
 internal const val RENAME_USER_LEDGER = "UPDATE ledgers SET name = :name WHERE $USER_LEDGER_FILTER"
+internal const val UPDATE_LEDGER_CURRENCY = "UPDATE ledgers SET currencySymbol = :symbol WHERE id = :ledgerId"
 
 internal const val EXCLUSIVE_LEDGER_RECEIPTS = """
     SELECT receiptFile FROM transactions WHERE ledgerId = :ledgerId AND receiptFile IS NOT NULL
@@ -161,6 +162,9 @@ interface LedgerDao {
 
     @Query(RENAME_USER_LEDGER)
     suspend fun renameUserCreatedLedger(ledgerId: Long, name: String): Int
+
+    @Query(UPDATE_LEDGER_CURRENCY)
+    suspend fun updateLedgerCurrency(ledgerId: Long, symbol: String): Int
 
     @Query(EXCLUSIVE_LEDGER_RECEIPTS)
     suspend fun receiptsExclusiveToLedger(ledgerId: Long): List<String>

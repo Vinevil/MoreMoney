@@ -1,8 +1,10 @@
 package com.moremoney.app.data
 
 import androidx.room.withTransaction
+import com.moremoney.app.domain.DEFAULT_CURRENCY_SYMBOL
 import com.moremoney.app.domain.LedgerMath
 import com.moremoney.app.domain.Money
+import com.moremoney.app.domain.normalizeCurrencySymbol
 import java.time.LocalDate
 import java.time.YearMonth
 import java.time.ZoneId
@@ -46,9 +48,20 @@ class LedgerRepository @Inject constructor(private val database: LedgerDatabase)
         }
     }
 
-    suspend fun createLedger(name: String, trackAccounts: Boolean = false): Long = database.withTransaction {
+    suspend fun createLedger(
+        name: String,
+        trackAccounts: Boolean = false,
+        currencySymbol: String = DEFAULT_CURRENCY_SYMBOL
+    ): Long = database.withTransaction {
         val uniqueName = validLedgerName(name, dao.ledgers())
-        createWithDefaults(Ledger(name = uniqueName), if (trackAccounts) standardAccounts else listOf(defaultAccount))
+        createWithDefaults(
+            Ledger(name = uniqueName, currencySymbol = normalizeCurrencySymbol(currencySymbol)),
+            if (trackAccounts) standardAccounts else listOf(defaultAccount)
+        )
+    }
+
+    suspend fun updateLedgerCurrency(ledgerId: Long, symbol: String) {
+        require(dao.updateLedgerCurrency(ledgerId, normalizeCurrencySymbol(symbol)) == 1) { "所选账本不存在" }
     }
 
     suspend fun renamePersonalLedger(ledgerId: Long, name: String) = database.withTransaction {
@@ -444,7 +457,7 @@ class LedgerRepository @Inject constructor(private val database: LedgerDatabase)
     suspend fun restoreBook(targetLedgerId: Long, snapshot: BookData) = database.withTransaction {
         val target = requireLedger(targetLedgerId)
         dao.deleteLedger(target.id)
-        restoreContents(target, snapshot)
+        restoreContents(target.copy(currencySymbol = snapshot.ledger.currencySymbol), snapshot)
     }
 
     suspend fun restorePersonalBooks(snapshots: List<BookData>) = database.withTransaction {

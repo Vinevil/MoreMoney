@@ -9,6 +9,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.datastore.preferences.core.MutablePreferences
+import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.emptyPreferences
@@ -53,12 +55,14 @@ import com.moremoney.app.data.EntryType
 import com.moremoney.app.data.LedgerRepository
 import com.moremoney.app.domain.DailyBudgetResult
 import com.moremoney.app.domain.DailyBudgetState
+import com.moremoney.app.domain.DEFAULT_CURRENCY_SYMBOL
 import com.moremoney.app.domain.LedgerMath
+import com.moremoney.app.domain.formatLedgerMoney
+import com.moremoney.app.domain.normalizeCurrencySymbol
 import com.moremoney.app.ui.AppStrings
 import com.moremoney.app.ui.resolveLanguage
 import com.moremoney.app.ui.visibleInJournal
 import java.io.IOException
-import java.math.BigDecimal
 import java.time.Instant
 import java.time.LocalDate
 import java.time.YearMonth
@@ -78,6 +82,7 @@ internal data class WidgetSnapshot(
     val budget: DailyBudgetResult? = null,
     val recent: List<WidgetEntry> = emptyList(),
     val redAsIncome: Boolean = false,
+    val currencySymbol: String = DEFAULT_CURRENCY_SYMBOL,
 )
 
 private val Context.widgetDataStore by preferencesDataStore("launcher_widget")
@@ -92,6 +97,7 @@ object PlatformWidgets {
     private val amounts = (1..3).map { longPreferencesKey("entry_amount_$it") }
     private val types = (1..3).map { stringPreferencesKey("entry_type_$it") }
     private val redAsIncomeKey = booleanPreferencesKey("red_as_income")
+    private val currencyKey = stringPreferencesKey("currency_symbol")
     private val refreshLock = Mutex()
     internal val compact = CompactLedgerWidget()
     internal val wide = WideLedgerWidget()
@@ -159,29 +165,32 @@ object PlatformWidgets {
             budget = dailyBudget,
             recent = recent,
             redAsIncome = redAsIncome,
+            currencySymbol = normalizeCurrencySymbol(ledger.currencySymbol),
         )
     }
 
     private suspend fun refresh(context: Context, snapshot: WidgetSnapshot, day: LocalDate) {
-        context.widgetDataStore.edit { prefs ->
-            prefs.clear()
-            if (!snapshot.suppressFinancialData) {
-                prefs[date] = day.toEpochDay()
-                prefs[count] = snapshot.todayEntryCount
-                prefs[redAsIncomeKey] = snapshot.redAsIncome
-                snapshot.budget?.let { budget ->
-                    prefs[remaining] = budget.amountCents
-                    prefs[budgetState] = budget.state.name
-                    prefs[budgetMonthEndsToday] = budget.monthEndsToday
-                }
-                snapshot.recent.take(labels.size).forEachIndexed { index, entry ->
-                    prefs[labels[index]] = entry.label.take(24)
-                    prefs[amounts[index]] = entry.signedCents
-                    prefs[types[index]] = entry.type.name
-                }
-            }
-        }
+        context.widgetDataStore.edit { writeSnapshot(it, snapshot, day) }
         invalidate(context)
+    }
+
+    internal fun writeSnapshot(prefs: MutablePreferences, snapshot: WidgetSnapshot, day: LocalDate) {
+        prefs.clear()
+        if (snapshot.suppressFinancialData) return
+        prefs[date] = day.toEpochDay()
+        prefs[count] = snapshot.todayEntryCount
+        prefs[redAsIncomeKey] = snapshot.redAsIncome
+        prefs[currencyKey] = snapshot.currencySymbol
+        snapshot.budget?.let { budget ->
+            prefs[remaining] = budget.amountCents
+            prefs[budgetState] = budget.state.name
+            prefs[budgetMonthEndsToday] = budget.monthEndsToday
+        }
+        snapshot.recent.take(labels.size).forEachIndexed { index, entry ->
+            prefs[labels[index]] = entry.label.take(24)
+            prefs[amounts[index]] = entry.signedCents
+            prefs[types[index]] = entry.type.name
+        }
     }
 
     private suspend fun invalidate(context: Context) {
@@ -207,26 +216,29 @@ object PlatformWidgets {
 
     internal fun observe(context: Context) = context.widgetDataStore.data
         .catch { error -> if (error is IOException) emit(emptyPreferences()) else throw error }
-        .map { prefs ->
-            val recordedDay = prefs[date] ?: return@map WidgetSnapshot()
-            val current = recordedDay == LocalDate.now().toEpochDay()
-            WidgetSnapshot(
-                suppressFinancialData = false,
-                todayEntryCount = if (current) prefs[count] ?: 0 else 0,
-                budget = readWidgetBudget(
-                    prefs[remaining], prefs[budgetState], prefs[budgetMonthEndsToday] ?: false, current
-                ),
-                redAsIncome = prefs[redAsIncomeKey] ?: false,
-                recent = labels.indices.mapNotNull { index ->
-                    val label = prefs[labels[index]] ?: return@mapNotNull null
-                    // v0.2 snapshots used type labels until the first v0.3 refresh.
-                    val type = EntryType.entries.firstOrNull { it.name == prefs[types[index]] || it.label == label && prefs[types[index]] == null }
-                        ?: return@mapNotNull null
-                    prefs[amounts[index]]?.let { WidgetEntry(label, it, type) }
-                },
-            )
-        }
+        .map { readSnapshot(it, LocalDate.now()) }
         .distinctUntilChanged()
+
+    internal fun readSnapshot(prefs: Preferences, day: LocalDate): WidgetSnapshot {
+        val recordedDay = prefs[date] ?: return WidgetSnapshot()
+        val current = recordedDay == day.toEpochDay()
+        return WidgetSnapshot(
+            suppressFinancialData = false,
+            todayEntryCount = if (current) prefs[count] ?: 0 else 0,
+            budget = readWidgetBudget(
+                prefs[remaining], prefs[budgetState], prefs[budgetMonthEndsToday] ?: false, current
+            ),
+            redAsIncome = prefs[redAsIncomeKey] ?: false,
+            currencySymbol = normalizeCurrencySymbol(prefs[currencyKey] ?: DEFAULT_CURRENCY_SYMBOL),
+            recent = labels.indices.mapNotNull { index ->
+                val label = prefs[labels[index]] ?: return@mapNotNull null
+                // v0.2 snapshots used type labels until the first v0.3 refresh.
+                val type = EntryType.entries.firstOrNull { it.name == prefs[types[index]] || it.label == label && prefs[types[index]] == null }
+                    ?: return@mapNotNull null
+                prefs[amounts[index]]?.let { WidgetEntry(label, it, type) }
+            },
+        )
+    }
 }
 
 class CompactLedgerWidgetReceiver : GlanceAppWidgetReceiver() {
@@ -299,7 +311,7 @@ private fun LedgerWidgetContent(context: Context, snapshot: WidgetSnapshot, wide
                             maxLines = 1
                         )
                     }
-                    val budget = snapshot.budget?.amountCents?.let(::yuan)
+                    val budget = snapshot.budget?.amountCents?.let { formatLedgerMoney(it, snapshot.currencySymbol) }
                         ?: context.getString(R.string.platform_widget_budget_empty)
                     val budgetStyle = if (overMonth) amountStyle.copy(color = ColorProvider(R.color.widget_red)) else amountStyle
                     Text(budget, style = budgetStyle, maxLines = 1)
@@ -344,7 +356,7 @@ private fun LedgerWidgetContent(context: Context, snapshot: WidgetSnapshot, wide
                             EntryType.EXPENSE -> if (snapshot.redAsIncome) R.color.widget_green else R.color.widget_red
                             else -> R.color.widget_transfer
                         }
-                        Text(entry.amountLabel(), style = TextStyle(color = ColorProvider(color), fontSize = 12.sp,
+                        Text(entry.amountLabel(snapshot.currencySymbol), style = TextStyle(color = ColorProvider(color), fontSize = 12.sp,
                             fontFamily = FontFamily.Monospace), maxLines = 1)
                     }
                 }
@@ -373,10 +385,6 @@ internal fun widgetBudgetTitle(budget: DailyBudgetResult?): Int = when (budget?.
     else -> R.string.platform_widget_budget
 }
 
-internal fun WidgetEntry.amountLabel(): String = (if (type in setOf(EntryType.INCOME, EntryType.REFUND, EntryType.ADJUSTMENT) &&
-    signedCents > 0) "+" else "") + yuan(signedCents)
-
-private fun yuan(cents: Long): String {
-    val value = BigDecimal.valueOf(cents, 2)
-    return if (cents < 0) "−¥${value.abs().toPlainString()}" else "¥${value.toPlainString()}"
-}
+internal fun WidgetEntry.amountLabel(currencySymbol: String = DEFAULT_CURRENCY_SYMBOL): String =
+    (if (signedCents > 0 && (type == EntryType.INCOME || type == EntryType.REFUND || type == EntryType.ADJUSTMENT)) "+" else "") +
+        formatLedgerMoney(signedCents, currencySymbol)

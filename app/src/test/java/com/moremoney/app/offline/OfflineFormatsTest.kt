@@ -12,6 +12,7 @@ import com.moremoney.app.data.Goal
 import com.moremoney.app.data.Ledger
 import com.moremoney.app.data.RecurringRule
 import com.moremoney.app.data.Tag
+import com.moremoney.app.domain.LedgerCurrency
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -110,7 +111,7 @@ class OfflineFormatsTest {
     @Test
     fun snapshotRoundTripsAllLedgerRecords() {
         val expected = BookData(
-            ledger = Ledger(id = 52, name = "春节旅行"),
+            ledger = Ledger(id = 52, name = "春节旅行", currencySymbol = "€"),
             accounts = listOf(Account(id = 10, ledgerId = 52, name = "微信", type = AccountType.WECHAT,
                 initialBalanceCents = -1234, billingDay = 10, repaymentDay = 20)),
             categories = listOf(Category(id = 30, ledgerId = 52, name = "餐饮", type = EntryType.EXPENSE, defaultAccountId = 10)),
@@ -126,6 +127,26 @@ class OfflineFormatsTest {
         val output = ByteArrayOutputStream()
         SnapshotCodec.write(output, listOf(expected))
         assertEquals(listOf(expected), SnapshotCodec.read(ByteArrayInputStream(output.toByteArray())))
+    }
+
+    @Test fun v1SnapshotsRestoreDefaultPersonalAndDemoCurrencySymbolsExactly() {
+        val default = Ledger(1, "日常账本", currencySymbol = "$")
+        val personal = Ledger(52, "旅行", currencySymbol = "旧$ 符号")
+        val demo = Ledger(-1, "演示沙盒", isDemo = true, currencySymbol = "£")
+        for (ledgers in listOf(listOf(default, personal), listOf(demo))) {
+            val books = ledgers.map { BookData(ledger = it) }
+            val output = ByteArrayOutputStream()
+            SnapshotCodec.write(output, books)
+            assertEquals(books, SnapshotCodec.read(ByteArrayInputStream(output.toByteArray())))
+        }
+    }
+
+    @Test fun csvAmountHeaderUsesLedgerCurrencyAndEscapesLegacySymbols() {
+        for (symbol in LedgerCurrency.entries.map { it.symbol } + "CHF") {
+            assertEquals("\uFEFF日期,类型,金额($symbol),分类,账户,转入账户,备注,标签\r\n", ledgerCsvHeader(symbol))
+        }
+        assertEquals(ledgerCsvHeader("¥"), ledgerCsvHeader("  "))
+        assertEquals("\uFEFF日期,类型,\"金额(旧,\"\"币)\",分类,账户,转入账户,备注,标签\r\n", ledgerCsvHeader("旧,\"币"))
     }
 
     private fun parseCsv(contents: String) = StatementParser.parse(ByteArrayInputStream(contents.toByteArray()))

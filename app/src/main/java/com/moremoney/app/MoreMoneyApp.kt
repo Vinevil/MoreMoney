@@ -4,13 +4,18 @@ import android.Manifest
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.*
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -31,6 +36,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
@@ -38,23 +44,43 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathFillType
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.hideFromAccessibility
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.IntOffset
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.moremoney.app.data.*
+import com.moremoney.app.domain.DEFAULT_CURRENCY_SYMBOL
+import com.moremoney.app.domain.normalizeCurrencySymbol
 import com.moremoney.app.offline.OfflineData
 import com.moremoney.app.platform.*
 import com.moremoney.app.translation.OfflineTranslationManager
 import com.moremoney.app.ui.*
+import com.moremoney.app.ui.theme.FabSeasonalCrown
 import com.moremoney.app.ui.theme.LocalDarkAppearance
+import com.moremoney.app.ui.theme.LocalThemeStyle
 import com.moremoney.app.ui.theme.ThemeAtmosphere
+import com.moremoney.app.ui.theme.fabPlusOffsetDp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -69,6 +95,13 @@ internal enum class Tab(val icon: ImageVector) {
 }
 
 internal val LocalShowIconLabels = staticCompositionLocalOf { true }
+private data class LedgerPage(val ledgerId: Long, val tab: Tab)
+private val NavigationVerticalPadding = 6.dp
+private val NavigationFabDiameter = 51.dp
+private val NavigationFabRim = 4.dp
+private val NavigationFabOuterDiameter = NavigationFabDiameter + NavigationFabRim * 2
+private val NavigationContentClearance = NavigationFabOuterDiameter + NavigationVerticalPadding * 2 + 19.dp
+private val NavigationSnackbarClearance = NavigationFabOuterDiameter + NavigationVerticalPadding + 14.dp
 
 @Composable
 internal fun MoreMoneyApp(
@@ -108,6 +141,7 @@ internal fun MoreMoneyApp(
     var switchBooks by rememberSaveable { mutableStateOf(false) }
     var manageBooks by remember { mutableStateOf(false) }
     var addBook by rememberSaveable { mutableStateOf(false) }
+    var currencyLedgerId by rememberSaveable { mutableStateOf<Long?>(null) }
     var manageCategories by rememberSaveable { mutableStateOf(false) }
     var manageTags by remember { mutableStateOf(false) }
     var manageRules by rememberSaveable { mutableStateOf(false) }
@@ -143,6 +177,7 @@ internal fun MoreMoneyApp(
 
     val book = books.firstOrNull { it.ledger.id == selectedId }
         ?: books.firstOrNull { it.ledger.id == LedgerRepository.DEFAULT_LEDGER_ID }
+    val currentCurrencySymbol = normalizeCurrencySymbol(book?.ledger?.currencySymbol ?: DEFAULT_CURRENCY_SYMBOL)
     val trackAccounts = if (settings.onboarded) settings.trackAccounts else stagedAccountTracking
     val demo = book?.ledger?.isDemo == true
     val tutorial = !settings.onboarded || replay
@@ -160,6 +195,7 @@ internal fun MoreMoneyApp(
         if (LedgerRepository.DEFAULT_LEDGER_ID !in ledgerIds) return@LaunchedEffect
         navigation.retainBudgetLedgers(ledgerIds)
         if (selectedId !in ledgerIds) selectedId = LedgerRepository.DEFAULT_LEDGER_ID
+        currencyLedgerId = currencyLedgerId?.takeIf { it in ledgerIds }
         if (books.none { it.ledger.id == lastPersonalId && !it.ledger.isDemo }) {
             lastPersonalId = LedgerRepository.DEFAULT_LEDGER_ID
         }
@@ -192,12 +228,13 @@ internal fun MoreMoneyApp(
         }
     }
 
-    fun openAdd() {
-        if (!unlocked) return
-        if (spotlight && demoBook != null) {
-            spotlight = false
-            editSession.open(demoBook.ledger.id, EntryEditor(practice = true))
-        } else if (!tutorial && book != null) editSession.open(book.ledger.id, EntryEditor())
+    val openAdd: () -> Unit = {
+        if (unlocked) {
+            if (spotlight && demoBook != null) {
+                spotlight = false
+                editSession.open(demoBook.ledger.id, EntryEditor(practice = true))
+            } else if (!tutorial && book != null) editSession.open(book.ledger.id, EntryEditor())
+        }
     }
     LaunchedEffect(book?.ledger?.id, quickRequest, tutorial, unlocked, pickerResult) {
         if (quickRequest > 0 && !tutorial && book != null && unlocked) {
@@ -242,7 +279,9 @@ internal fun MoreMoneyApp(
     CompositionLocalProvider(
         LocalCategoryColorMode provides settings.categoryColorMode,
         LocalHideMoney provides settings.hidden,
+        LocalCurrencySymbol provides currentCurrencySymbol,
         LocalTrackAccounts provides trackAccounts,
+        LocalHaptics provides settings.haptics,
         LocalShowIconLabels provides settings.showIconLabels
     ) {
         if (tutorial && onboardingStep < 3) {
@@ -283,8 +322,10 @@ internal fun MoreMoneyApp(
                                 horizontalArrangement = Arrangement.spacedBy(7.dp)
                             ) {
                                 Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                                    val ledgerPress = remember { MutableInteractionSource() }
                                     Surface(
                                         onClick = { switchBooks = true }, shape = CircleShape,
+                                        modifier = Modifier.pressScale(ledgerPress, .96f), interactionSource = ledgerPress,
                                         color = colors.surfaceVariant, border = cardBorder()
                                     ) {
                                         Row(Modifier.heightIn(min = 48.dp).padding(start = 13.dp, end = 10.dp),
@@ -297,20 +338,22 @@ internal fun MoreMoneyApp(
                                     }
                                 }
                                 if (LocalShowIconLabels.current) {
-                                    FilledTonalButton(onClick = { help = true }, modifier = Modifier.heightIn(min = 48.dp),
+                                    SubtleTonalButton(onClick = { help = true }, modifier = Modifier.heightIn(min = 48.dp),
                                         contentPadding = PaddingValues(horizontal = 11.dp)) {
                                         Icon(Icons.AutoMirrored.Outlined.HelpOutline, tr("帮助中心", "Help Center"), Modifier.size(18.dp))
                                         Spacer(Modifier.width(4.dp))
                                         Text(tr("教程", "Tutorial"))
                                     }
                                 } else {
-                                    FilledTonalIconButton(onClick = { help = true }, modifier = Modifier.size(48.dp), shape = CircleShape) {
+                                    SubtleTonalIconButton(onClick = { help = true }, modifier = Modifier.size(48.dp), shape = CircleShape) {
                                         Icon(Icons.AutoMirrored.Outlined.HelpOutline, tr("教程与帮助", "Tutorial & Help"))
                                     }
                                 }
                             }
                             if (settings.hidden && (tab == Tab.STATS || tab == Tab.ASSETS)) {
-                                Surface(onClick = { setHidden(false) }, modifier = Modifier.align(Alignment.CenterHorizontally),
+                                val revealPress = remember { MutableInteractionSource() }
+                                Surface(onClick = { setHidden(false) }, interactionSource = revealPress,
+                                    modifier = Modifier.align(Alignment.CenterHorizontally).pressScale(revealPress, .96f),
                                     shape = CircleShape, color = colors.secondaryContainer) {
                                     Text(tr("点此显示金额", "Show Amounts"), Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
                                         color = colors.onSecondaryContainer, style = MaterialTheme.typography.labelMedium)
@@ -320,18 +363,14 @@ internal fun MoreMoneyApp(
                                 Surface(Modifier.fillMaxWidth().padding(horizontal = 16.dp), color = colors.primaryContainer, shape = RoundedCornerShape(14.dp)) {
                                     Row(Modifier.padding(start = 12.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                                         Text(tr("正在使用演示沙盒", "You're in the demo sandbox"), Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
-                                        OutlinedButton(onClick = { selectedId = lastPersonalId }) { Text(tr("退出", "Exit")) }
+                                        SubtleOutlinedButton(onClick = { selectedId = lastPersonalId }) { Text(tr("退出", "Exit")) }
                                     }
-                                }
-                            }
-                            if (success.isNotBlank()) Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                                Surface(color = colors.primaryContainer, shape = CircleShape) {
-                                    Text("✓ $success", Modifier.padding(horizontal = 14.dp, vertical = 5.dp), style = MaterialTheme.typography.labelMedium)
                                 }
                             }
                         }
                     }
                 ) { padding ->
+                    Box(Modifier.fillMaxSize()) {
                     ProgressiveBottomBlur(
                         modifier = Modifier.fillMaxSize(),
                         navigationBottom = navigationBottom,
@@ -339,7 +378,7 @@ internal fun MoreMoneyApp(
                     ) {
                         Box(Modifier.matchParentSize().background(colors.background))
                         ThemeAtmosphere(Modifier.matchParentSize(), foreground = false)
-                        CompositionLocalProvider(LocalBottomBarScrollPadding provides (104.dp + navigationBottom)) {
+                        CompositionLocalProvider(LocalBottomBarScrollPadding provides (NavigationContentClearance + navigationBottom)) {
                             Box(
                                 Modifier.fillMaxSize().windowInsetsPadding(horizontalInsets)
                                     .padding(top = padding.calculateTopPadding())
@@ -349,89 +388,97 @@ internal fun MoreMoneyApp(
                                         if (initializingError.isBlank()) CircularProgressIndicator()
                                         else Text(strings.text(initializingError), color = colors.error)
                                     }
-                                } else key(book.ledger.id, tab) {
-                                    when (tab) {
-                                        Tab.LEDGER -> LedgerScreen(
-                                            book, ::openAdd, { selectedEntry = it },
-                                            onBudget = { month -> navigation.openBudget(book.ledger.id, month) },
-                                            toggleHidden = { setHidden(!settings.hidden) }
-                                        )
-                                        Tab.STATS -> StatsScreen(book) { selectedEntry = it }
-                                        Tab.ASSETS -> AssetScreen(
-                                            book, repository, ::message,
-                                            selectedMonth = navigation.budgetMonthFor(book.ledger.id),
-                                            targetMonth = navigation.budgetTargetFor(book.ledger.id),
-                                            onMonthSelected = { month -> navigation.selectBudgetMonth(book.ledger.id, month) },
-                                            onOpenModeSettings = { tab = Tab.SETTINGS }
-                                        )
-                                        Tab.SETTINGS -> SettingsScreen(
-                                            settings, book, offline, setTheme,
-                                            translations.progress,
-                                            onAppearance = { work { preferences.update { this[AppPreferences.APPEARANCE] = it.name } } },
-                                            onLanguage = { language -> work { preferences.update { this[AppPreferences.LANGUAGE] = language.name } } },
-                                            onShowIconLabels = { visible -> work { preferences.update { this[AppPreferences.SHOW_ICON_LABELS] = visible } } },
-                                            onColor = setColors,
-                                            onMotion = { active -> work { preferences.update { this[AppPreferences.THEME_MOTION] = active } } },
-                                            onCategoryColors = { mode -> work { preferences.update { this[AppPreferences.CATEGORY_COLOR_MODE] = mode.name } } },
-                                            onHidden = setHidden,
-                                            onTags = { manageTags = true },
-                                            onHaptics = { work { preferences.update { this[AppPreferences.HAPTICS] = it } } },
-                                            onLock = {
-                                                if (it && !PlatformPrivacy.canUnlock(context)) {
-                                                    message(strings.choose("请先在系统设置中录入指纹或设定锁屏凭据", "Set up a fingerprint or screen lock in system settings first"))
-                                                }
-                                                else {
-                                                    if (it) enableLock()
-                                                    work { preferences.update { this[AppPreferences.LOCKED] = it } }
-                                                }
-                                            },
-                                            onProtection = { work { preferences.update { this[AppPreferences.PROTECTED_SCREEN] = it } } },
-                                            onWidget = { work { preferences.update { this[AppPreferences.WIDGET_FIGURES] = it } } },
-                                            onTrackAccounts = { active -> work { preferences.update { this[AppPreferences.TRACK_ACCOUNTS] = active } } },
-                                            onDaily = { enabled ->
-                                                work {
-                                                    preferences.update { this[AppPreferences.DAILY] = enabled }
-                                                    if (enabled && Build.VERSION.SDK_INT >= 33 && !LocalReminders.canNotify(context)) {
-                                                        notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                } else LedgerPageTransition(LedgerPage(book.ledger.id, tab)) { page, active ->
+                                    val pageBook = books.firstOrNull { it.ledger.id == page.ledgerId } ?: return@LedgerPageTransition
+                                    CompositionLocalProvider(LocalCurrencySymbol provides normalizeCurrencySymbol(pageBook.ledger.currencySymbol)) {
+                                        when (page.tab) {
+                                            Tab.LEDGER -> LedgerScreen(
+                                                pageBook, openAdd, { selectedEntry = it },
+                                                onBudget = { month -> navigation.openBudget(page.ledgerId, month) },
+                                                toggleHidden = { setHidden(!settings.hidden) }
+                                            )
+                                            Tab.STATS -> StatsScreen(pageBook) { selectedEntry = it }
+                                            Tab.ASSETS -> AssetScreen(
+                                                pageBook, repository, ::message,
+                                                selectedMonth = navigation.budgetMonthFor(page.ledgerId),
+                                                targetMonth = if (active) navigation.budgetTargetFor(page.ledgerId) else null,
+                                                onMonthSelected = { month -> navigation.selectBudgetMonth(page.ledgerId, month) },
+                                                onOpenModeSettings = { tab = Tab.SETTINGS }
+                                            )
+                                            Tab.SETTINGS -> SettingsScreen(
+                                                settings, pageBook, offline, setTheme,
+                                                translations,
+                                                onAppearance = { work { preferences.update { this[AppPreferences.APPEARANCE] = it.name } } },
+                                                onLanguage = { language -> work { preferences.update { this[AppPreferences.LANGUAGE] = language.name } } },
+                                                onShowIconLabels = { visible -> work { preferences.update { this[AppPreferences.SHOW_ICON_LABELS] = visible } } },
+                                                onColor = setColors,
+                                                onMotion = { active -> work { preferences.update { this[AppPreferences.THEME_MOTION] = active } } },
+                                                onFabSeasonalCrown = { enabled -> work { preferences.update { this[AppPreferences.FAB_SEASONAL_CROWN] = enabled } } },
+                                                onCategoryColors = { mode -> work { preferences.update { this[AppPreferences.CATEGORY_COLOR_MODE] = mode.name } } },
+                                                onHidden = setHidden,
+                                                onTags = { manageTags = true },
+                                                onHaptics = { work { preferences.update { this[AppPreferences.HAPTICS] = it } } },
+                                                onLock = {
+                                                    if (it && !PlatformPrivacy.canUnlock(context)) {
+                                                        message(strings.choose("请先在系统设置中录入指纹或设定锁屏凭据", "Set up a fingerprint or screen lock in system settings first"))
                                                     }
-                                                }
-                                            },
-                                            onCredit = { enabled ->
-                                                work {
-                                                    preferences.update { this[AppPreferences.CREDIT] = enabled }
-                                                    if (enabled && Build.VERSION.SDK_INT >= 33 && !LocalReminders.canNotify(context)) {
-                                                        notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                                    else {
+                                                        if (it) enableLock()
+                                                        work { preferences.update { this[AppPreferences.LOCKED] = it } }
                                                     }
-                                                }
-                                            },
-                                            reminderHelp = {
-                                                Muted(tr("允许通知后，可在红米系统设置中授予精确闹钟权限。普通提醒可能受系统省电影响。",
-                                                    "After allowing notifications, you can allow exact alarms in Redmi system settings. Battery saver can delay other reminders."))
-                                                OutlinedButton(onClick = { LocalReminders.requestExactAlarmSettings(context) }) { Text(tr("打开精确闹钟设置", "Open Exact Alarm Settings")) }
-                                            },
-                                            onHelp = { help = true },
-                                            onCategories = { manageCategories = true },
-                                            onRules = { manageRules = true },
-                                            onChanged = {}
-                                        )
+                                                },
+                                                onProtection = { work { preferences.update { this[AppPreferences.PROTECTED_SCREEN] = it } } },
+                                                onWidget = { work { preferences.update { this[AppPreferences.WIDGET_FIGURES] = it } } },
+                                                onTrackAccounts = { active -> work { preferences.update { this[AppPreferences.TRACK_ACCOUNTS] = active } } },
+                                                onDaily = { enabled ->
+                                                    work {
+                                                        preferences.update { this[AppPreferences.DAILY] = enabled }
+                                                        if (enabled && Build.VERSION.SDK_INT >= 33 && !LocalReminders.canNotify(context)) {
+                                                            notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                                        }
+                                                    }
+                                                },
+                                                onCredit = { enabled ->
+                                                    work {
+                                                        preferences.update { this[AppPreferences.CREDIT] = enabled }
+                                                        if (enabled && Build.VERSION.SDK_INT >= 33 && !LocalReminders.canNotify(context)) {
+                                                            notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                                        }
+                                                    }
+                                                },
+                                                reminderHelp = {
+                                                    Muted(tr("允许通知后，可在红米系统设置中授予精确闹钟权限。普通提醒可能受系统省电影响。",
+                                                        "After allowing notifications, you can allow exact alarms in Redmi system settings. Battery saver can delay other reminders."))
+                                                    SubtleOutlinedButton(onClick = { LocalReminders.requestExactAlarmSettings(context) }) { Text(tr("打开精确闹钟设置", "Open Exact Alarm Settings")) }
+                                                },
+                                                onHelp = { help = true },
+                                                onCurrency = { currencyLedgerId = pageBook.ledger.id },
+                                                onCategories = { manageCategories = true },
+                                                onRules = { manageRules = true },
+                                                onChanged = {}
+                                            )
+                                        }
                                     }
                                 }
                             }
                         }
                         ThemeAtmosphere(Modifier.matchParentSize(), foreground = true)
                     }
+                    SaveFeedback(success, Modifier.align(Alignment.TopCenter)
+                        .windowInsetsPadding(horizontalInsets).padding(top = padding.calculateTopPadding() + 4.dp))
+                    }
                 }
                 FloatingNavigation(
                     Modifier.align(Alignment.BottomCenter).windowInsetsPadding(horizontalInsets),
-                    tab, { tab = it }, assetLabel, dark, ::openAdd, { fabBounds = it }
+                    tab, { tab = it }, assetLabel, dark, settings.fabSeasonalCrown, openAdd, { fabBounds = it }
                 )
                 SnackbarHost(
                     snackbar,
                     Modifier.align(Alignment.BottomCenter).windowInsetsPadding(horizontalInsets)
-                        .navigationBarsPadding().padding(bottom = 80.dp)
+                        .navigationBarsPadding().padding(bottom = NavigationSnackbarClearance)
                 )
                 if (spotlight) {
-                    Spotlight(fabBounds, ::openAdd, onSkip = { spotlight = false; chooseAfterPractice = true })
+                    Spotlight(fabBounds, openAdd, onSkip = { spotlight = false; chooseAfterPractice = true })
                 }
             }
         }
@@ -472,8 +519,8 @@ internal fun MoreMoneyApp(
             Sheet(tr("开始使用有余记账", "Get Started with MoreMoney"), onDismiss = {}) {
                 Text(tr("示例和试记记录保存在演示沙盒。可以体验预算和图表，也可以从空账本开始。",
                     "Your practice entry and examples are in the demo sandbox. Explore budgets and charts, or start with an empty ledger."))
-                Button(onClick = { finish(true) }, enabled = !finishing, modifier = Modifier.fillMaxWidth()) { Text(tr("保留示例数据并浏览沙盒", "Keep Examples and Explore")) }
-                OutlinedButton(onClick = { finish(false) }, enabled = !finishing, modifier = Modifier.fillMaxWidth()) {
+                SubtleButton(onClick = { finish(true) }, enabled = !finishing, modifier = Modifier.fillMaxWidth()) { Text(tr("保留示例数据并浏览沙盒", "Keep Examples and Explore")) }
+                SubtleOutlinedButton(onClick = { finish(false) }, enabled = !finishing, modifier = Modifier.fillMaxWidth()) {
                     Text(if (replay) tr("返回日常账本", "Return to Daily Ledger") else tr("开启空账本", "Start an Empty Ledger"))
                 }
             }
@@ -488,13 +535,14 @@ internal fun MoreMoneyApp(
                     trailingText = if (snapshot.ledger.id == book.ledger.id) "✓" else null
                 ) { selectedId = snapshot.ledger.id; switchBooks = false }
             }
-            FilledTonalButton(onClick = { switchBooks = false; addBook = true }, modifier = Modifier.heightIn(min = 48.dp)) {
+            SubtleTonalButton(onClick = { switchBooks = false; addBook = true }, modifier = Modifier.heightIn(min = 48.dp)) {
                 Text(tr("+ 新建个人账本", "+ New Personal Ledger"))
             }
             ActionRow(Icons.Outlined.Settings, tr("管理账本", "Manage Ledgers")) { switchBooks = false; manageBooks = true }
         }
         if (manageBooks) LedgerManager(
             books, selectedId, onClose = { manageBooks = false },
+            onCurrency = { currencyLedgerId = it.id },
             onRename = { ledger, name ->
                 repository.renamePersonalLedger(ledger.id, name)
                 flash(strings.choose("账本已重命名", "Ledger renamed"))
@@ -509,13 +557,21 @@ internal fun MoreMoneyApp(
             val displayName = strings.ledgerName(ledger)
             flash(strings.choose("已删除「$displayName」", "Deleted “$displayName”"))
         }
+        books.firstOrNull { it.ledger.id == currencyLedgerId }?.ledger?.let { ledger ->
+            LedgerCurrencyDialog(ledger.currencySymbol, onClose = { currencyLedgerId = null }) { symbol ->
+                repository.updateLedgerCurrency(ledger.id, symbol)
+                flash(strings.choose("账本货币已更新", "Ledger currency updated"))
+            }
+        }
         if (addBook) {
             var name by remember { mutableStateOf("") }
+            var currencySymbol by rememberSaveable { mutableStateOf(currentCurrencySymbol) }
+            var chooseCurrency by rememberSaveable { mutableStateOf(false) }
             val nameError = ledgerNameError(name, books)
             FormDialog(
                 title = tr("新建账本", "New Ledger"),
                 onClose = { addBook = false },
-                onSubmit = { selectedId = repository.createLedger(name, trackAccounts) },
+                onSubmit = { selectedId = repository.createLedger(name, trackAccounts, currencySymbol = currencySymbol) },
                 submitEnabled = nameError == null
             ) {
                 OutlinedTextField(
@@ -524,9 +580,15 @@ internal fun MoreMoneyApp(
                     isError = name.isNotEmpty() && nameError != null,
                     supportingText = { Text(nameError ?: "${name.trim().length} / $MAX_LEDGER_NAME_LENGTH") }
                 )
-                listOf(tr("旅行账本", "Travel Ledger"), tr("装修账本", "Renovation Ledger"), tr("人情账本", "Gifts Ledger")).forEach { suggestion ->
-                    if (books.none { it.ledger.name.trim() == suggestion }) OutlinedButton(onClick = { name = suggestion }) { Text(suggestion) }
+                SubtleOutlinedButton(onClick = { chooseCurrency = true }) {
+                    Text(ledgerCurrencyLabel(currencySymbol))
                 }
+                listOf(tr("旅行账本", "Travel Ledger"), tr("装修账本", "Renovation Ledger"), tr("人情账本", "Gifts Ledger")).forEach { suggestion ->
+                    if (books.none { it.ledger.name.trim() == suggestion }) SubtleOutlinedButton(onClick = { name = suggestion }) { Text(suggestion) }
+                }
+            }
+            if (chooseCurrency) LedgerCurrencyDialog(currencySymbol, onClose = { chooseCurrency = false }) {
+                currencySymbol = it
             }
         }
         if (manageCategories && book != null) CategoryManager(book, repository, { manageCategories = false }, ::message)
@@ -535,7 +597,9 @@ internal fun MoreMoneyApp(
         selectedEntry?.let { entry ->
             val owner = books.firstOrNull { it.ledger.id == entry.ledgerId }
             Sheet(tr("账单详情", "Entry Details"), onDismiss = { selectedEntry = null }) {
-                if (owner != null) EntrySummary(owner, entry)
+                if (owner != null) CompositionLocalProvider(LocalCurrencySymbol provides normalizeCurrencySymbol(owner.ledger.currencySymbol)) {
+                    EntrySummary(owner, entry)
+                }
                 if (entry.receiptFile != null && !settings.hidden) {
                     ActionRow(Icons.Rounded.Image, tr("查看小票", "View Receipt")) { receiptPreview = entry.receiptFile }
                     ActionDivider()
@@ -573,27 +637,78 @@ internal fun MoreMoneyApp(
         val request = editor
         val editBook = books.firstOrNull { it.ledger.id == editSession.ledgerId }
         if (request != null && editBook != null) key(editBook.ledger.id, request) {
-            QuickEntry(
-                editBook, request, editSession.draftFor(editBook, settings.lastAccount, offline::abandonReceipt), settings.haptics, offline,
-                createCategory = repository::saveCategory,
-                onDismiss = {
-                    editSession.close()
-                    if (request.practice) spotlight = true
-                },
-                save = { entry, entryTags ->
-                    offline.withRetainedReceipt(entry.receiptFile) {
-                        repository.saveEntry(entry, entryTags)
-                        offline.commitReceipt(entry.receiptFile)
+            CompositionLocalProvider(LocalCurrencySymbol provides normalizeCurrencySymbol(editBook.ledger.currencySymbol)) {
+                QuickEntry(
+                    editBook, request, editSession.draftFor(editBook, settings.lastAccount, offline::abandonReceipt), settings.haptics, offline,
+                    createCategory = repository::saveCategory,
+                    onDismiss = {
+                        editSession.close()
+                        if (request.practice) spotlight = true
+                    },
+                    save = { entry, entryTags ->
+                        offline.withRetainedReceipt(entry.receiptFile) {
+                            repository.saveEntry(entry, entryTags)
+                            offline.commitReceipt(entry.receiptFile)
+                        }
+                        if (!editBook.ledger.isDemo && trackAccounts) work { preferences.update { this[AppPreferences.LAST_ACCOUNT] = entry.accountId } }
+                    },
+                    saveRule = { rule -> repository.saveRecurringRule(rule); work { repository.processRecurring() } },
+                    onSaved = { again, rule ->
+                        if (!again) editSession.close()
+                        if (request.practice) chooseAfterPractice = true
+                        flash(if (rule) strings.choose("已保存周期规则", "Recurring rule saved") else strings.choose("已入账", "Entry saved"))
                     }
-                    if (!editBook.ledger.isDemo && trackAccounts) work { preferences.update { this[AppPreferences.LAST_ACCOUNT] = entry.accountId } }
-                },
-                saveRule = { rule -> repository.saveRecurringRule(rule); work { repository.processRecurring() } },
-                onSaved = { again, rule ->
-                    if (!again) editSession.close()
-                    if (request.practice) chooseAfterPractice = true
-                    flash(if (rule) strings.choose("已保存周期规则", "Recurring rule saved") else strings.choose("已入账", "Entry saved"))
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun LedgerPageTransition(target: LedgerPage, page: @Composable (LedgerPage, Boolean) -> Unit) {
+    val motion = LocalUiMotion.current
+    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    val slide = with(LocalDensity.current) { 36.dp.roundToPx() }
+    val pageSpring = spring<IntOffset>(dampingRatio = .84f, stiffness = 380f)
+    AnimatedContent(target, Modifier.fillMaxSize(), transitionSpec = {
+        if (!motion) ContentTransform(EnterTransition.None, ExitTransition.None, sizeTransform = null)
+        else if (initialState.ledgerId != targetState.ledgerId) {
+            ContentTransform(fadeIn(uiTween(true)) + scaleIn(uiTween(true), initialScale = .98f),
+                fadeOut(uiTween(true)), sizeTransform = null)
+        } else {
+            val offset = motionDirection(targetState.tab.ordinal.compareTo(initialState.tab.ordinal), rtl) * slide
+            ContentTransform(fadeIn(uiTween(true)) + slideInHorizontally(pageSpring) { offset },
+                fadeOut(uiTween(true)) + slideOutHorizontally(pageSpring) { -offset }, sizeTransform = null)
+        }
+    }, label = "ledger page") { state ->
+        val active = state == target
+        val outgoing = if (active) Modifier else Modifier.semantics { hideFromAccessibility() }
+            .pointerInput(Unit) {
+                awaitPointerEventScope {
+                    while (true) awaitPointerEvent(PointerEventPass.Initial).changes.forEach { it.consume() }
                 }
-            )
+            }
+        Box(Modifier.fillMaxSize().then(outgoing)) { page(state, active) }
+    }
+}
+
+@Composable
+private fun SaveFeedback(text: String, modifier: Modifier = Modifier) {
+    val motion = LocalUiMotion.current
+    var lastMessage by remember { mutableStateOf("") }
+    SideEffect { if (text.isNotBlank()) lastMessage = text }
+    val shift = with(LocalDensity.current) { 8.dp.roundToPx() }
+    AnimatedVisibility(
+        text.isNotBlank(), modifier.semantics { liveRegion = LiveRegionMode.Polite },
+        enter = if (motion) slideInVertically(uiTween(true)) { -shift } + fadeIn(uiTween(true)) +
+            scaleIn(uiTween(true), initialScale = .92f) else EnterTransition.None,
+        exit = if (motion) fadeOut(uiTween(true, 150)) + slideOutVertically(uiTween(true, 150)) { -shift }
+            else ExitTransition.None
+    ) {
+        val colors = MaterialTheme.colorScheme
+        Box(Modifier.shadow(2.dp, CircleShape).background(colors.primaryContainer, CircleShape)) {
+            Text("✓ ${text.ifBlank { lastMessage }}", Modifier.padding(horizontal = 14.dp, vertical = 5.dp),
+                color = colors.onPrimaryContainer, style = MaterialTheme.typography.labelMedium)
         }
     }
 }
@@ -601,38 +716,83 @@ internal fun MoreMoneyApp(
 @Composable
 private fun FloatingNavigation(
     modifier: Modifier, tab: Tab, onSelect: (Tab) -> Unit, assetLabel: String, dark: Boolean,
-    onAdd: () -> Unit, onFabPositioned: (Rect) -> Unit
+    showSeasonalCrown: Boolean, onAdd: () -> Unit, onFabPositioned: (Rect) -> Unit
 ) {
     val colors = MaterialTheme.colorScheme
-    Surface(
-        modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 14.dp, vertical = 8.dp),
-        shape = CircleShape,
-        color = colors.surface.copy(alpha = if (dark) .86f else .88f),
-        border = BorderStroke(.8.dp, if (dark) colors.outline.copy(alpha = .42f) else Color.White.copy(alpha = .85f)),
-        shadowElevation = 6.dp
+    val plusOffset = if (showSeasonalCrown) fabPlusOffsetDp(LocalThemeStyle.current).dp else 0.dp
+    val tick = rememberTick()
+    val fabPress = remember { MutableInteractionSource() }
+    val tabPositions = remember { mutableStateMapOf<Tab, CapsuleSlot>() }
+    val slots = Tab.entries.map { tabPositions[it] }
+    val gesture = remember { LiquidCapsuleGesture() }
+    val indicator = rememberLiquidCapsule(slots, tab.ordinal, gesture)
+    val railInset = 4.dp
+    val railInsetPx = with(LocalDensity.current) { railInset.roundToPx().toFloat() }
+    // The drag handler and protruding FAB share a parent, while the measured slots belong to the inset rail.
+    val gestureSlots = slots.map { it?.let { slot -> CapsuleSlot(slot.left + railInsetPx, slot.right + railInsetPx) } }
+    Box(
+        modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 14.dp, vertical = NavigationVerticalPadding)
+            .liquidCapsuleDrag(gestureSlots, gesture, onTick = tick, onSelect = { index ->
+                Tab.entries.getOrNull(index)?.takeIf { it != tab }?.let(onSelect)
+            }),
+        contentAlignment = Alignment.Center,
     ) {
-        Row(Modifier.padding(horizontal = 4.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
-            NavButton(Tab.LEDGER, tab, onSelect, Modifier.weight(1f))
-            NavButton(Tab.STATS, tab, onSelect, Modifier.weight(1f))
-            Surface(
-                shape = CircleShape, color = colors.primaryContainer,
-                border = BorderStroke(1.dp, colors.primary.copy(alpha = .45f))
-            ) {
-                FloatingActionButton(
-                    onClick = onAdd,
-                    modifier = Modifier.padding(4.dp).size(51.dp)
-                        .onGloballyPositioned { onFabPositioned(it.boundsInRoot()) },
-                    containerColor = colors.primary, contentColor = colors.onPrimary, shape = CircleShape
-                ) { Icon(Icons.Outlined.Add, tr("记一笔", "Add Entry"), Modifier.size(29.dp)) }
+        Surface(
+            Modifier.fillMaxWidth(),
+            shape = CircleShape,
+            color = colors.surface.copy(alpha = if (dark) .86f else .88f),
+            border = BorderStroke(.8.dp, if (dark) colors.outline.copy(alpha = .42f) else Color.White.copy(alpha = .85f)),
+            shadowElevation = 6.dp,
+        ) {
+            Box(Modifier.padding(horizontal = railInset, vertical = 3.5.dp)) {
+                Box(Modifier.matchParentSize().drawLiquidCapsule(indicator, colors.primaryContainer,
+                    colors.primary.copy(alpha = .40f), lightShadow = !dark))
+                Row(Modifier.fillMaxWidth().selectableGroup(), verticalAlignment = Alignment.CenterVertically) {
+                    Tab.entries.forEach { target ->
+                        if (target == Tab.ASSETS) Spacer(Modifier.width(56.dp))
+                        NavButton(
+                            target, tab, onSelect, indicator, slots[target.ordinal],
+                            Modifier.weight(1f).onPlaced { coordinates ->
+                                val left = coordinates.positionInParent().x
+                                tabPositions[target] = CapsuleSlot(left, left + coordinates.size.width)
+                            },
+                            label = assetLabel.takeIf { target == Tab.ASSETS },
+                        )
+                    }
+                }
             }
-            NavButton(Tab.ASSETS, tab, onSelect, Modifier.weight(1f), label = assetLabel)
-            NavButton(Tab.SETTINGS, tab, onSelect, Modifier.weight(1f))
+        }
+        Box(Modifier.size(NavigationFabOuterDiameter), contentAlignment = Alignment.Center) {
+            Box(
+                Modifier.matchParentSize()
+                    .shadow(2.dp, CircleShape, clip = false)
+                    .background(colors.surface, CircleShape)
+                    .border(1.dp, colors.primary.copy(alpha = if (dark) .42f else .23f), CircleShape),
+            )
+            FloatingActionButton(
+                onClick = {
+                    tick()
+                    onAdd()
+                },
+                modifier = Modifier.size(NavigationFabDiameter).onGloballyPositioned { onFabPositioned(it.boundsInRoot()) }
+                    .pressScale(fabPress, .91f),
+                interactionSource = fabPress,
+                containerColor = colors.primary,
+                contentColor = colors.onPrimary,
+                shape = CircleShape,
+                elevation = FloatingActionButtonDefaults.elevation(defaultElevation = 0.dp, pressedElevation = 0.dp,
+                    focusedElevation = 0.dp, hoveredElevation = 0.dp),
+            ) { Icon(Icons.Outlined.Add, tr("记一笔", "Add Entry"), Modifier.size(27.dp).offset(y = plusOffset)) }
+            if (showSeasonalCrown) FabSeasonalCrown(Modifier.matchParentSize())
         }
     }
 }
 
 @Composable
-private fun NavButton(target: Tab, selected: Tab, onSelect: (Tab) -> Unit, modifier: Modifier, label: String? = null) {
+private fun NavButton(
+    target: Tab, selected: Tab, onSelect: (Tab) -> Unit, indicator: LiquidCapsuleState,
+    slot: CapsuleSlot?, modifier: Modifier, label: String? = null,
+) {
     val title = label ?: when (target) {
         Tab.LEDGER -> tr("账本", "Ledger")
         Tab.STATS -> tr("图表", "Charts")
@@ -640,23 +800,33 @@ private fun NavButton(target: Tab, selected: Tab, onSelect: (Tab) -> Unit, modif
         Tab.SETTINGS -> tr("我的", "Settings")
     }
     val showLabels = LocalShowIconLabels.current
-    Surface(onClick = { onSelect(target) }, modifier = modifier, color = Color.Transparent, shape = CircleShape) {
-        val active = target == selected
-        val palette = MaterialTheme.colorScheme
+    val active = target == selected
+    val palette = MaterialTheme.colorScheme
+    val tick = rememberTick()
+    val press = remember { MutableInteractionSource() }
+    val coverage = if (slot?.isUsable == true) indicator.coverage(slot) else if (active) 1f else 0f
+    val tint = lerp(palette.onSurfaceVariant, palette.onPrimaryContainer, coverage)
+    Box(
+        modifier.heightIn(min = if (showLabels) 44.dp else 39.dp).semantics { this.selected = active }
+            .clickable(interactionSource = press, indication = null, role = Role.Tab) {
+                if (!active) tick()
+                onSelect(target)
+            },
+        contentAlignment = Alignment.Center,
+    ) {
         Column(
-            Modifier.heightIn(min = if (showLabels) 52.dp else 48.dp).padding(vertical = 4.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = if (showLabels) Arrangement.spacedBy(2.dp) else Arrangement.Center
+            verticalArrangement = Arrangement.spacedBy(1.5.dp),
         ) {
-            Surface(color = if (active) palette.primaryContainer else Color.Transparent, shape = CircleShape) {
-                Icon(
-                    target.icon, contentDescription = if (showLabels) null else title,
-                    modifier = if (showLabels) Modifier.padding(horizontal = 9.dp, vertical = 3.dp).size(20.dp)
-                        else Modifier.padding(horizontal = 14.dp, vertical = 7.dp).size(22.dp),
-                    tint = if (active) palette.primary else palette.onSurfaceVariant
-                )
-            }
-            if (showLabels) Text(title, color = if (active) palette.primary else palette.onSurfaceVariant, style = MaterialTheme.typography.labelSmall)
+            Icon(
+                target.icon, contentDescription = if (showLabels) null else title,
+                modifier = Modifier.size(if (showLabels) 19.dp else 21.dp)
+                    .pressScale(press, .96f).selectionPop(active),
+                tint = tint
+            )
+            if (showLabels) Text(title, color = tint,
+                style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp, lineHeight = 13.sp),
+                maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }
@@ -664,11 +834,11 @@ private fun NavButton(target: Tab, selected: Tab, onSelect: (Tab) -> Unit, modif
 @Composable
 private fun Spotlight(bounds: Rect?, onActivate: () -> Unit, onSkip: () -> Unit) {
     val ring = MaterialTheme.colorScheme.primaryContainer
-    val pulse = rememberInfiniteTransition(label = "spotlight")
-    val opacity by pulse.animateFloat(
-        initialValue = .5f, targetValue = 1f,
-        animationSpec = infiniteRepeatable(tween(850), RepeatMode.Reverse), label = "ring"
-    )
+    val opacity = if (LocalUiMotion.current) {
+        val pulse = rememberInfiniteTransition(label = "spotlight")
+        pulse.animateFloat(initialValue = .5f, targetValue = 1f,
+            animationSpec = infiniteRepeatable(tween(850), RepeatMode.Reverse), label = "ring").value
+    } else .85f
     Box(Modifier.fillMaxSize()) {
         Canvas(Modifier.matchParentSize().pointerInput(bounds) {
             detectTapGestures { touch ->
@@ -691,8 +861,8 @@ private fun Spotlight(bounds: Rect?, onActivate: () -> Unit, onSkip: () -> Unit)
             Text(tr("用算式键盘输入 16.5 ＋ 8，体验把两笔消费记在同一条账单里。",
                 "Enter 16.5 + 8 on the keypad to record two purchases as one entry."))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = onSkip) { Text(tr("跳过练习", "Skip Practice")) }
-                FilledTonalButton(onClick = onActivate) { Text(tr("试记一笔", "Try an Entry")) }
+                SubtleOutlinedButton(onClick = onSkip) { Text(tr("跳过练习", "Skip Practice")) }
+                SubtleTonalButton(onClick = onActivate) { Text(tr("试记一笔", "Try an Entry")) }
             }
         }
     }
@@ -706,5 +876,5 @@ private fun ReceiptPreview(offline: OfflineData, name: String, onClose: () -> Un
     AlertDialog(onDismissRequest = onClose, title = { Text(tr("小票", "Receipt")) }, text = {
         image?.let { Image(it.asImageBitmap(), tr("所选小票", "Selected receipt"), Modifier.fillMaxWidth().heightIn(max = 460.dp), contentScale = ContentScale.Fit) }
             ?: Muted(tr("正在读取小票，或文件已不可用。", "Loading receipt… The file may be unavailable."))
-    }, confirmButton = { Button(onClick = onClose) { Text(tr("关闭", "Close")) } })
+    }, confirmButton = { SubtleButton(onClick = onClose) { Text(tr("关闭", "Close")) } })
 }

@@ -110,10 +110,10 @@ internal fun CategoryEditor(
                 repeat(5 - row.size) { Spacer(Modifier.weight(1f)) }
             }
         }
-        FilterChip(useEmoji, { useEmoji = !useEmoji }, label = { Text(strings.choose("自定义 Emoji", "Custom Emoji")) })
+        SubtleFilterChip(useEmoji, { useEmoji = !useEmoji }, label = { Text(strings.choose("自定义 Emoji", "Custom Emoji")) })
         if (useEmoji) OutlinedTextField(emoji, { emoji = it.take(16) }, Modifier.fillMaxWidth(), label = { Text(strings.choose("输入 Emoji", "Enter Emoji")) }, singleLine = true)
         SectionTitle(strings.choose("分类配色", "Category Colors"))
-        FilterChip(hex.isBlank(), { hex = "" }, label = { Text(strings.choose("✨ 随主题自动", "✨ Match Theme")) })
+        SubtleFilterChip(hex.isBlank(), { hex = "" }, label = { Text(strings.choose("✨ 随主题自动", "✨ Match Theme")) })
         FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
             val labels = listOf(strings.choose("海蓝", "Ocean"), strings.choose("湖蓝", "Lake"), strings.choose("松绿", "Pine"), strings.choose("苔绿", "Moss"), strings.choose("琥珀", "Amber"), strings.choose("陶橙", "Terracotta"), strings.choose("玫红", "Rose"), strings.choose("兰紫", "Orchid"), strings.choose("靛蓝", "Indigo"), strings.choose("岩灰", "Slate"))
             customSwatches.forEachIndexed { index, code ->
@@ -130,7 +130,7 @@ internal fun CategoryEditor(
                 }
             }
         }
-        TextButton(onClick = { advanced = !advanced }) { Text(if (advanced) strings.choose("收起高级配色", "Hide Advanced Colors") else strings.choose("高级配色", "Advanced Colors")) }
+        SubtleTextButton(onClick = { advanced = !advanced }) { Text(if (advanced) strings.choose("收起高级配色", "Hide Advanced Colors") else strings.choose("高级配色", "Advanced Colors")) }
         if (advanced) OutlinedTextField(hex, { hex = it.trim().take(7) }, label = { Text(strings.choose("颜色 #RRGGBB", "Color #RRGGBB")) }, singleLine = true)
         if (LocalTrackAccounts.current) {
             val accounts = book.accounts.associate { it.id to strings.userName(it.name) }

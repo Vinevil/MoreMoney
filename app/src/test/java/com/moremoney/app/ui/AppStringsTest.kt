@@ -10,6 +10,7 @@ import com.moremoney.app.data.LedgerRepository
 import com.moremoney.app.data.presetsByType
 import com.moremoney.app.translation.TranslationKey
 import com.moremoney.app.translation.TranslationSnapshot
+import com.moremoney.app.translation.TranslationText
 import com.moremoney.app.ui.theme.AppThemeStyle
 import java.time.LocalDate
 import java.time.YearMonth
@@ -133,5 +134,20 @@ class AppStringsTest {
         assertEquals("Yu'e Bao", english.userName("余额宝"))
         assertEquals("my iCloud account", english.userName("my iCloud account"))
         assertEquals("未命中缓存的分类", english.userName("未命中缓存的分类"))
+    }
+
+    @Test fun uiLabelsRemainLocalizedAndUserNotesGoToTheModel() {
+        for ((ui, source) in listOf(
+            "浅色" to "Light", "深色" to "Dark", "跟随系统" to "System", "今天" to "Today",
+            "昨天" to "Yesterday", "前天" to "Two Days Ago", "选日期" to "Choose Date", "纯净单色" to "Monochrome"
+        )) {
+            assertEquals(source, english.text(ui))
+            assertEquals(source, chinese.userText(source))
+            assertEquals(TranslationKey(EffectiveLanguage.ZH, source), TranslationText.key(source, EffectiveLanguage.ZH))
+        }
+        assertEquals("日常账本", chinese.userText("Daily Ledger"))
+        assertEquals("演示沙盒", chinese.userText("Demo Sandbox"))
+        assertEquals("现金", chinese.userText("Cash"))
+        assertEquals("餐饮美食", chinese.userText("Food & Drink"))
     }
 }

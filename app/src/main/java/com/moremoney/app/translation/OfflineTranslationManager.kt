@@ -5,40 +5,53 @@ import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteException
 import android.database.sqlite.SQLiteOpenHelper
 import com.moremoney.app.data.BookData
-import com.moremoney.app.data.Entry
-import com.moremoney.app.data.LedgerRepository
 import com.moremoney.app.platform.PlatformWidgets
 import com.moremoney.app.platform.platformLanguageDependencies
 import com.moremoney.app.ui.EffectiveLanguage
-import com.moremoney.app.ui.visibleInJournal
 import dagger.hilt.android.qualifiers.ApplicationContext
+import java.io.File
+import java.io.IOException
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.selects.onTimeout
+import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeoutOrNull
 
 internal data class TranslationProgress(val completed: Int, val total: Int)
 
-private data class TranslationPlan(val keys: Set<TranslationKey>, val widgetKeys: Set<TranslationKey>)
+internal data class TranslationStorageUsage(val modelBytes: Long = 0L, val cacheBytes: Long = 0L)
+
+private sealed interface QueueRequest {
+    data class Plan(val generation: Long, val value: TranslationPlan) : QueueRequest
+    data class Clear(val clearTranslations: Boolean, val finished: CompletableDeferred<Boolean>) : QueueRequest
+}
 
 @Singleton
 class OfflineTranslationManager @Inject constructor(@ApplicationContext private val context: Context) {
     private val cache = TranslationCache(context)
+    private val modelsRoot by lazy { context.noBackupFilesDir.resolve("nmt") }
     private val ready = CompletableDeferred<Unit>()
-    private val plans = Channel<TranslationPlan>(Channel.CONFLATED)
+    private val planLock = Any()
+    private var generation = 0L
+    private val plans = Channel<QueueRequest.Plan>(Channel.CONFLATED)
+    private val clearRequests = Channel<QueueRequest.Clear>(Channel.UNLIMITED)
     private val mutableSnapshot = MutableStateFlow(TranslationSnapshot())
     private val mutableProgress = MutableStateFlow<TranslationProgress?>(null)
+    private val mutableStorage = MutableStateFlow(TranslationStorageUsage())
     internal val snapshots = mutableSnapshot.asStateFlow()
     internal val progress = mutableProgress.asStateFlow()
+    internal val storage = mutableStorage.asStateFlow()
 
     init {
         CoroutineScope(SupervisorJob() + Dispatchers.Default).launch { processQueue() }
@@ -54,49 +67,48 @@ class OfflineTranslationManager @Inject constructor(@ApplicationContext private 
         books: List<BookData>, currentLedgerId: Long, language: EffectiveLanguage, trackAccounts: Boolean
     ) {
         if (books.isEmpty()) return
+        val currentGeneration = synchronized(planLock) { ++generation }
         val plan = withContext(Dispatchers.Default) {
-            val openBook = books.firstOrNull { it.ledger.id == currentLedgerId }
-            fun key(source: String): TranslationKey? = TranslationText.opposite(source)?.let { TranslationText.key(source, it) }
-            val names = buildSet {
-                for (book in books) {
-                    key(book.ledger.name)?.let(::add)
-                    book.categories.mapNotNullTo(this) { key(it.name) }
-                    book.accounts.mapNotNullTo(this) { key(it.name) }
-                    book.tags.mapNotNullTo(this) { key(it.name) }
-                    book.goals.mapNotNullTo(this) { key(it.name) }
-                    book.recurringRules.mapNotNullTo(this) { key(it.note) }
-                }
-            }
-            val keys = buildSet {
-                openBook?.let { key(it.ledger.name) }?.let(::add)
-                addAll(names.sortedBy { it.target != language })
-                books.asSequence().flatMap { it.entries.asSequence() }
-                    .sortedByDescending { it.occurredAt }.mapNotNullTo(this) { key(it.note) }
-            }
-            val daily = books.firstOrNull { it.ledger.id == LedgerRepository.DEFAULT_LEDGER_ID }
-            val widgetKeys = if (daily == null) emptySet() else {
-                val namesById = daily.categories.associate { it.id to it.name }
-                daily.entries.asSequence().filter { it.visibleInJournal(trackAccounts) }
-                    .sortedWith(compareByDescending<Entry> { it.occurredAt }.thenByDescending { it.id }).take(3)
-                    .mapNotNull { entry -> namesById[entry.categoryId]?.let(::key) }.toSet()
-            }
-            TranslationPlan(keys, widgetKeys)
+            buildTranslationPlan(books, currentLedgerId, language, trackAccounts)
         }
-        plans.send(plan)
+        synchronized<Unit>(planLock) {
+            if (generation == currentGeneration) plans.trySend(QueueRequest.Plan(currentGeneration, plan))
+        }
+    }
+
+    internal suspend fun clearStorage(clearTranslations: Boolean): Boolean {
+        val finished = CompletableDeferred<Boolean>()
+        synchronized(planLock) {
+            // Discard pre-cleanup plans while preserving a language switch requested after this one.
+            generation++
+            clearRequests.trySend(QueueRequest.Clear(clearTranslations, finished)).getOrThrow()
+        }
+        return finished.await()
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private suspend fun awaitRequest(hasOpenModel: Boolean): QueueRequest? = select {
+        clearRequests.onReceive { it }
+        plans.onReceive { it }
+        if (hasOpenModel) onTimeout(60_000L) { null }
     }
 
     private suspend fun processQueue() {
         val results = onDisk { cache.load() } ?: mutableMapOf()
         val failed = mutableSetOf<TranslationKey>()
-        val unavailable = mutableSetOf<EffectiveLanguage>()
+        val unavailableForPlan = mutableSetOf<EffectiveLanguage>()
         var engine: MarianEngine? = null
         var engineLanguage: EffectiveLanguage? = null
         var dirtyWidgets = false
         mutableSnapshot.value = TranslationSnapshot(results.toMap())
         ready.complete(Unit)
+        updateStorage(scanModels = true)
 
-        fun replacePlan(plan: Set<TranslationKey>): ArrayDeque<TranslationKey> {
-            return ArrayDeque(plan.filter { it !in results && it !in failed && it.target !in unavailable })
+        suspend fun closeModel(): Boolean {
+            val active = engine ?: return true
+            engine = null
+            engineLanguage = null
+            return inference { active.close() } != null
         }
 
         suspend fun discardOld(plan: Set<TranslationKey>) {
@@ -107,6 +119,7 @@ class OfflineTranslationManager @Inject constructor(@ApplicationContext private 
             removed.forEach(results::remove)
             mutableSnapshot.value = TranslationSnapshot(results.toMap())
             dirtyWidgets = true
+            updateStorage()
         }
 
         try {
@@ -114,55 +127,78 @@ class OfflineTranslationManager @Inject constructor(@ApplicationContext private 
             var widgetKeys = emptySet<TranslationKey>()
             var total = 0
             while (true) {
-                var nextPlan = plans.tryReceive().getOrNull()
-                if (nextPlan == null && pending.isEmpty()) {
+                var request: QueueRequest? = clearRequests.tryReceive().getOrNull() ?: plans.tryReceive().getOrNull()
+                if (request == null && pending.isEmpty()) {
                     mutableProgress.value = null
                     if (dirtyWidgets) {
                         dirtyWidgets = false
                         refreshWidgets()
                     }
-                    if (engine != null) {
-                        nextPlan = withTimeoutOrNull(60_000L) { plans.receive() }
-                        if (nextPlan == null) {
-                            engine.close()
-                            engine = null
-                            engineLanguage = null
-                        }
+                    request = awaitRequest(engine != null)
+                    if (request == null) {
+                        closeModel()
+                        continue
                     }
-                    if (nextPlan == null) nextPlan = plans.receive()
                 }
-                if (nextPlan != null) {
-                    discardOld(nextPlan.keys)
-                    pending = replacePlan(nextPlan.keys)
-                    widgetKeys = nextPlan.widgetKeys
-                    total = pending.size
+                when (request) {
+                    is QueueRequest.Clear -> {
+                        pending.clear()
+                        unavailableForPlan.clear()
+                        failed.clear()
+                        mutableProgress.value = null
+                        val modelsRemoved = closeModel() && onDisk { MarianModelFiles.clear(modelsRoot) } == true
+                        val cacheRemoved = if (request.clearTranslations) {
+                            val cleared = onDisk { cache.clear() } == true
+                            results.clear()
+                            mutableSnapshot.value = TranslationSnapshot()
+                            dirtyWidgets = true
+                            cleared
+                        } else true
+                        updateStorage(scanModels = true)
+                        request.finished.complete(modelsRemoved && cacheRemoved)
+                        continue
+                    }
+                    is QueueRequest.Plan -> {
+                        if (synchronized(planLock) { request.generation != generation }) continue
+                        val plan = request.value
+                        discardOld(plan.keys.toHashSet())
+                        unavailableForPlan.clear()
+                        pending = ArrayDeque(plan.keys.filter { it !in results && it !in failed })
+                        widgetKeys = plan.widgetKeys
+                        total = pending.size
+                    }
+                    null -> Unit
                 }
                 if (pending.isEmpty()) continue
                 mutableProgress.value = TranslationProgress(total - pending.size, total)
+                val work = pending.removeDirectionBatch(if (pending.size == total) 1 else 4)
+                val target = work.first().target
+                if (target in unavailableForPlan) continue
+                if (target != engineLanguage) {
+                    closeModel()
+                    engine = retryTransientInference { inference { openModel(target) } }
+                    if (engine != null) engineLanguage = target
+                    updateStorage(scanModels = true)
+                }
+                val session = engine
+                if (session == null) {
+                    // A later plan can try opening this direction again; avoid an open for each entry.
+                    unavailableForPlan += target
+                    continue
+                }
+
                 val batch = mutableMapOf<TranslationKey, String>()
-                val batchSize = if (pending.size == total) 1 else minOf(pending.size, 4)
-                repeat(batchSize) {
-                    val key = pending.removeFirst()
-                    if (key.target in unavailable) return@repeat
-                    val session = if (key.target == engineLanguage) engine else {
-                        engine?.close()
-                        engine = null
-                        engineLanguage = null
-                        val opened = inference { openModel(key.target) }
-                        if (opened == null) unavailable += key.target else engineLanguage = key.target
-                        engine = opened
-                        opened
-                    }
-                    if (session != null) {
-                        val translation = inference { session.translate(key.source) }
-                        if (translation.isNullOrBlank() || translation == key.source) failed += key
-                        else batch[key] = translation
-                    }
+                for (key in work) {
+                    val translation = retryTransientInference { inference { TranslationText.translate(key, session::translate) } }
+                        ?: continue
+                    if (translation.isBlank() || translation == key.source) failed += key
+                    else batch[key] = translation
                 }
                 if (batch.isNotEmpty()) {
                     onDisk { cache.write(batch) }
                     results.putAll(batch)
                     mutableSnapshot.value = TranslationSnapshot(results.toMap())
+                    updateStorage()
                     dirtyWidgets = true
                     if (batch.keys.any { it in widgetKeys }) {
                         dirtyWidgets = false
@@ -171,7 +207,7 @@ class OfflineTranslationManager @Inject constructor(@ApplicationContext private 
                 }
             }
         } finally {
-            engine?.close()
+            closeModel()
         }
     }
 
@@ -179,9 +215,16 @@ class OfflineTranslationManager @Inject constructor(@ApplicationContext private 
         val direction = if (target == EffectiveLanguage.EN) "zh_en" else "en_zh"
         val files = withContext(Dispatchers.IO) {
             MarianModelFiles.materialize({ name -> context.assets.open("nmt/$direction/$name") },
-                context.noBackupFilesDir.resolve("nmt/$direction"))
+                modelsRoot.resolve(direction))
         }
         return MarianEngine.open(files)
+    }
+
+    private suspend fun updateStorage(scanModels: Boolean = false) {
+        val previous = mutableStorage.value
+        val modelBytes = if (scanModels) onDisk { MarianModelFiles.sizeBytes(modelsRoot) } else null
+        val cacheBytes = onDisk { cache.sizeBytes() } ?: previous.cacheBytes
+        mutableStorage.value = TranslationStorageUsage(modelBytes ?: previous.modelBytes, cacheBytes)
     }
 
     private suspend fun refreshWidgets() {
@@ -193,6 +236,8 @@ class OfflineTranslationManager @Inject constructor(@ApplicationContext private 
 
     private suspend fun <T> onDisk(operation: () -> T): T? = withContext(Dispatchers.IO) {
         try { operation() } catch (_: SQLiteException) { null }
+        catch (_: IOException) { null }
+        catch (_: SecurityException) { null }
     }
 
     private suspend fun <T> inference(operation: suspend () -> T): T? = try {
@@ -206,7 +251,30 @@ class OfflineTranslationManager @Inject constructor(@ApplicationContext private 
     }
 }
 
-private class TranslationCache(context: Context) : SQLiteOpenHelper(context, "translation_cache.db", null, 1) {
+internal suspend fun <T> retryTransientInference(operation: suspend () -> T?): T? {
+    suspend fun attempt(): T? = try { operation() } catch (_: OutOfMemoryError) { null }
+
+    attempt()?.let { return it }
+    delay(250L)
+    attempt()?.let { return it }
+    delay(500L)
+    return attempt()
+}
+
+private class TranslationCache(private val context: Context) : SQLiteOpenHelper(context, NAME, null, 1) {
+    private fun files(): List<File> {
+        val database = context.getDatabasePath(NAME)
+        return listOf(database, File("$database-wal"), File("$database-shm"), File("$database-journal"))
+    }
+
+    fun sizeBytes(): Long = files().sumOf(File::length)
+
+    fun clear(): Boolean {
+        close()
+        context.deleteDatabase(NAME)
+        return files().none(File::exists)
+    }
+
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL("""CREATE TABLE translations (
             lang TEXT NOT NULL, source TEXT NOT NULL, translated TEXT NOT NULL, updatedAt INTEGER NOT NULL,
@@ -257,4 +325,6 @@ private class TranslationCache(context: Context) : SQLiteOpenHelper(context, "tr
             db.endTransaction()
         }
     }
+
+    companion object { private const val NAME = "translation_cache.db" }
 }

@@ -1,4 +1,5 @@
 import com.android.build.api.artifact.SingleArtifact
+import java.util.Properties
 import javax.xml.parsers.DocumentBuilderFactory
 import org.w3c.dom.Element
 
@@ -10,6 +11,25 @@ plugins {
     id("com.google.dagger.hilt.android")
 }
 
+val localProperties = Properties().apply {
+    val propertiesFile = rootProject.layout.projectDirectory.file("local.properties")
+    providers.fileContents(propertiesFile).asText.orNull?.reader()?.use { load(it) }
+}
+val releaseSigningInputs = mapOf(
+    "moremoney.release.storeFile" to "MOREMONEY_RELEASE_STORE_FILE",
+    "moremoney.release.storePassword" to "MOREMONEY_RELEASE_STORE_PASSWORD",
+    "moremoney.release.keyAlias" to "MOREMONEY_RELEASE_KEY_ALIAS",
+    "moremoney.release.keyPassword" to "MOREMONEY_RELEASE_KEY_PASSWORD"
+).mapValues { (property, variable) ->
+    providers.environmentVariable(variable).orNull?.takeIf { it.isNotBlank() }
+        ?: localProperties.getProperty(property)?.takeIf { it.isNotBlank() }
+}
+val hasReleaseSigning = releaseSigningInputs.values.any { it != null }
+if (hasReleaseSigning) {
+    val missing = releaseSigningInputs.filterValues { it == null }.keys
+    require(missing.isEmpty()) { "Incomplete MoreMoney release signing configuration. Missing ${missing.joinToString()}." }
+}
+
 android {
     namespace = "com.moremoney.app"
     compileSdk = 35
@@ -18,8 +38,8 @@ android {
         applicationId = "com.moremoney.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 11
-        versionName = "0.6.1"
+        versionCode = 12
+        versionName = "0.6.2"
         ndk { abiFilters += "arm64-v8a" }
     }
 
@@ -33,8 +53,16 @@ android {
         resources.excludes += "META-INF/versions/9/OSGI-INF/MANIFEST.MF"
     }
 
+    val localReleaseSigning = if (hasReleaseSigning) signingConfigs.create("release") {
+        storeFile = rootProject.file(requireNotNull(releaseSigningInputs["moremoney.release.storeFile"]))
+        storePassword = releaseSigningInputs["moremoney.release.storePassword"]
+        keyAlias = releaseSigningInputs["moremoney.release.keyAlias"]
+        keyPassword = releaseSigningInputs["moremoney.release.keyPassword"]
+    } else null
+
     buildTypes {
         release {
+            localReleaseSigning?.let { signingConfig = it }
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")

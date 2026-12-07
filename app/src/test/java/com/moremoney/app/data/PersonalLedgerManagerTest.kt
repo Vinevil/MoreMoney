@@ -71,6 +71,27 @@ class PersonalLedgerManagerTest {
         it.executeUpdate()
     }
 
+    @Test fun v1CurrencyEditsDefaultPersonalAndDemoBooksWithoutChangingAmounts() = withV1Database { db, tables ->
+        for (id in listOf(-1, 1, 2, 3)) seed(db, id, demo = id == -1)
+        val before = tables.associateWith { db.snapshot(it) }
+        val edits = mapOf("-1" to "HK$", "1" to "$", "2" to "€")
+        for ((id, currency) in edits) assertEquals(1, db.updateCurrency(id.toInt(), currency))
+        assertEquals(0, db.updateCurrency(99, "£"))
+
+        val expectedLedgers = before.getValue("ledgers").map { ledger ->
+            edits[ledger["id"].orEmpty()]?.let { currency -> ledger + ("currencySymbol" to currency) } ?: ledger
+        }
+        assertEquals(expectedLedgers, db.snapshot("ledgers"))
+        for (table in tables - "ledgers") assertEquals(table, before.getValue(table), db.snapshot(table))
+        db.createStatement().use { assertFalse(it.executeQuery("PRAGMA foreign_key_check").next()) }
+    }
+
+    private fun Connection.updateCurrency(id: Int, symbol: String): Int = prepareStatement(UPDATE_LEDGER_CURRENCY).use {
+        it.setString(1, symbol)
+        it.setInt(2, id)
+        it.executeUpdate()
+    }
+
     @Test fun v1CascadeCleansOnlySelectedLedgerAndPreservesSharedReceipt() = withV1Database { db, tables ->
         seed(db, -1, true)
         seed(db, 1, false)

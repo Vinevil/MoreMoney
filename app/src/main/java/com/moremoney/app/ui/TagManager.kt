@@ -27,7 +27,7 @@ internal fun EntryTags(all: List<Tag>, selected: List<String>, input: String,
         verticalAlignment = Alignment.CenterVertically) {
         OutlinedTextField(input, { onInput(it.take(49)); error = "" }, Modifier.weight(1f),
             label = { Text(strings.choose("输入新标签名", "New Tag Name")) }, singleLine = true)
-        FilledTonalButton(enabled = input.isNotBlank(), onClick = {
+        SubtleTonalButton(enabled = input.isNotBlank(), onClick = {
             try {
                 val name = validTagName(input)
                 if (name !in selected && selected.size >= 30) { error = strings.choose("每笔账单最多可选 30 个标签", "Use up to 30 tags per entry") }
@@ -40,7 +40,7 @@ internal fun EntryTags(all: List<Tag>, selected: List<String>, input: String,
     if (choices.isNotEmpty()) Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
         horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         choices.forEach { name ->
-            FilterChip(name in selected, { toggle(name) }, label = { Text("#${strings.userName(name)}") })
+            SubtleFilterChip(name in selected, { toggle(name) }, label = { Text("#${strings.userName(name)}") })
         }
     }
 }
@@ -57,7 +57,7 @@ fun TagManager(book: BookData, repository: LedgerRepository, onDismiss: () -> Un
     Sheet(strings.choose("标签管理", "Manage Tags"), onDismiss) {
         if (book.tags.isEmpty()) Muted(strings.choose("还没有标签。记一笔时点「# 标签」，输入名称后点「添加」。", "No tags yet. While adding an entry, tap # Tags, enter a name, and tap Add."))
         else {
-            OutlinedButton(enabled = unused > 0, onClick = { clean = true }) { Text(strings.choose("清理未使用标签（$unused）", "Remove Unused Tags ($unused)")) }
+            SubtleOutlinedButton(enabled = unused > 0, onClick = { clean = true }) { Text(strings.choose("清理未使用标签（$unused）", "Remove Unused Tags ($unused)")) }
             book.tags.sortedBy { it.name }.forEach { tag ->
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp),
                     verticalAlignment = Alignment.CenterVertically) {
@@ -65,8 +65,8 @@ fun TagManager(book: BookData, repository: LedgerRepository, onDismiss: () -> Un
                         Text("#${strings.userName(tag.name)}", maxLines = 2, overflow = TextOverflow.Ellipsis)
                         Muted(strings.choose("${usage[tag.id] ?: 0} 笔账单", "Entries: ${usage[tag.id] ?: 0}"))
                     }
-                    TextButton(onClick = { edit = tag }) { Text(strings.choose("重命名", "Rename")) }
-                    TextButton(onClick = { remove = tag }) { Text(strings.choose("删除", "Delete"), color = MaterialTheme.colorScheme.error) }
+                    SubtleTextButton(onClick = { edit = tag }) { Text(strings.choose("重命名", "Rename")) }
+                    SubtleTextButton(onClick = { remove = tag }) { Text(strings.choose("删除", "Delete"), color = MaterialTheme.colorScheme.error) }
                 }
             }
         }

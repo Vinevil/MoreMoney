@@ -35,7 +35,7 @@ class AppStrings(
     val locale get() = language.locale
 
     fun choose(zh: String, en: String): String = if (english) en else zh
-    fun text(zh: String): String = if (english) englishLabels[zh] ?: englishErrors[zh] ?: zh else zh
+    fun text(zh: String): String = if (english) englishUiLabels[zh] ?: presetUserNames[zh] ?: englishErrors[zh] ?: zh else zh
     fun day(date: LocalDate): String = date.format(DateTimeFormatter.ofPattern(choose("M月d日 EEE", "MMM d, EEE"), locale))
     fun month(value: YearMonth): String = value.format(DateTimeFormatter.ofPattern(choose("uuuu 年 M 月", "MMM uuuu"), locale))
 
@@ -59,12 +59,16 @@ class AppStrings(
         val compactQuery = query.filterNot(::wordSeparator)
         fun matches(candidate: String): Boolean = candidate.contains(query, ignoreCase = true) ||
             (compactQuery.isNotEmpty() && candidate.filterNot(::wordSeparator).contains(compactQuery, ignoreCase = true))
-        return matches(source) || TranslationText.opposite(source)?.let { matches(translated(source, it)) } == true
+        return matches(source) || EffectiveLanguage.entries.any {
+            val candidate = translated(source, it)
+            candidate != source && matches(candidate)
+        }
     }
 
     private fun translated(source: String, target: EffectiveLanguage, capitalizeWords: Boolean = false): String {
         TranslationText.dictionary(source, target)?.let { return it }
         val cached = translations[TranslationKey(target, source)] ?: return source
+        if (target == EffectiveLanguage.ZH && TranslationText.protectsLatinOriginal(source)) return source
         return if (capitalizeWords) nameWord.replace(cached) { match ->
             val word = match.value
             // Preserve acronyms and mixed-case names while capitalizing lowercase words.
@@ -82,16 +86,10 @@ val LocalAppStrings = compositionLocalOf { AppStrings(EffectiveLanguage.ZH) }
 @Composable
 fun tr(zh: String, en: String): String = LocalAppStrings.current.choose(zh, en)
 
-private val englishLabels = mapOf(
+private val englishUiLabels = mapOf(
     "跟随系统" to "System", "浅色" to "Light", "深色" to "Dark",
     "随主题" to "Match Theme", "纯净单色" to "Monochrome", "固定多彩" to "Fixed Colors",
-    "支出" to "Expense", "收入" to "Income", "转账" to "Transfer", "退款/报销" to "Refund",
-    "平账" to "Adjustment", "周期/分期" to "Recurring",
-    "现金" to "Cash", "微信" to "WeChat Pay", "支付宝" to "Alipay",
-    "储蓄卡" to "Debit Card", "信用账户" to "Credit Account", "预付卡" to "Prepaid Card",
     "每周" to "Weekly", "每月" to "Monthly", "每年" to "Yearly",
-    "微信钱包" to "WeChat Pay", "微信零钱" to "WeChat Pay", "银行卡" to "Bank Card",
-    "信用卡" to "Credit Card", "日常账户" to "Daily Account", "默认账户" to "Default Account",
     "今天" to "Today", "昨天" to "Yesterday", "前天" to "Two Days Ago", "选日期" to "Choose Date",
     "验证暂不可用，请稍后重试或使用锁屏凭据" to "Verification is temporarily unavailable. Try again or use your screen lock.",
     "请在系统设置中配置生物识别或锁屏凭据" to "Set up biometrics or a screen lock in system settings.",
@@ -105,6 +103,16 @@ private val englishLabels = mapOf(
     "暗夜流金" to "Midnight Gold", "四角星芒 · OLED 纯黑" to "Four-point Stars · OLED Black",
     "极客松墨" to "Ink Bamboo", "分段竹节 · 水墨飘叶" to "Bamboo Stems · Ink Leaves",
     "壁纸取色" to "Wallpaper Colors", "Material You · 纯净无装饰" to "Material You · No Artwork",
+)
+
+private val englishLedgerTerms = mapOf(
+    "支出" to "Expense", "收入" to "Income", "转账" to "Transfer", "退款/报销" to "Refund",
+    "平账" to "Adjustment", "周期/分期" to "Recurring",
+    "现金" to "Cash", "微信" to "WeChat Pay", "支付宝" to "Alipay",
+    "储蓄卡" to "Debit Card", "信用账户" to "Credit Account", "预付卡" to "Prepaid Card",
+    "微信钱包" to "WeChat Pay", "微信零钱" to "WeChat Pay", "银行卡" to "Bank Card",
+    "信用卡" to "Credit Card", "日常账户" to "Daily Account", "默认账户" to "Default Account",
+    "日常账本" to "Daily Ledger", "演示沙盒" to "Demo Sandbox",
     "餐饮" to "Dining", "奶茶" to "Milk Tea", "宠物" to "Pets", "健身" to "Fitness",
     "游戏" to "Gaming", "旅行" to "Travel", "汽车" to "Car", "美妆" to "Beauty",
     "育儿" to "Childcare", "红包" to "Gifts", "快递" to "Shipping", "音乐" to "Music",
@@ -128,9 +136,7 @@ private val englishCategories = mapOf(
     "副业兼职" to "Side Jobs", "其他收入" to "Other Income"
 )
 
-private val presetUserNames = englishLabels + englishCategories + mapOf(
-    "日常账本" to "Daily Ledger", "演示沙盒" to "Demo Sandbox"
-)
+private val presetUserNames = englishLedgerTerms + englishCategories
 private val chinesePresetUserNames = buildMap {
     for ((zh, en) in presetUserNames) {
         val key = en.lowercase(Locale.ROOT)

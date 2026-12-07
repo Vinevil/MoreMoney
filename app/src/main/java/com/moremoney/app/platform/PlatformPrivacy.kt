@@ -90,6 +90,12 @@ object PlatformPrivacy {
 }
 
 object PlatformFeedback {
+    fun tick(view: View) {
+        if (Build.VERSION.SDK_INT >= 34 && view.performHapticFeedback(HapticFeedbackConstants.SEGMENT_TICK)) return
+        if (Build.VERSION.SDK_INT >= 30 && view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)) return
+        view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+    }
+
     fun key(view: View) {
         view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
     }

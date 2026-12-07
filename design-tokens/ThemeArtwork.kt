@@ -10,6 +10,7 @@ import android.os.Looper
 import android.os.PowerManager
 import android.provider.Settings
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -29,6 +30,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.delay
+import kotlin.math.cos
 import kotlin.math.sin
 
 internal fun motionAllowed(requested: Boolean, animatorScale: Float, powerSave: Boolean) =
@@ -103,6 +105,7 @@ private object Shapes {
     val inkLeaf = svg("M0,0 C22,-13 58,-8 100,0.4 C55,9 20,11 0,0 Z")
     val inkBranch = svg("M114,71 C94,58 72,54 50,58")
     val inkJoints = svg("M115,133 Q120,130 125,132 M109,71 Q114,68 119,70")
+    val inkImpact = svg("M-12,-1 C-11,-5 -4,-7 2,-6 C8,-6 13,-3 13,0 C13,3 7,6 1,6 C-5,6 -11,4 -12,1")
     val inkBadge = svg("M6,20 C8,13 13,7 20,4 C16,10 12,16 6,20 Z")
     val inkBadgeSmall = svg("M10,18 C13,14 17,12 22,12 C18,16 14,18 10,18 Z")
     val rimBambooStalk = svg("M-20,-3.5 Q-15,-2.2 -11,-.7 M-9,0 Q-4,2 0,5 M1.7,6 Q6,8 9,11")
@@ -176,24 +179,28 @@ private fun DrawScope.rippleCrest(center: Offset, radius: Float, tint: Color, op
     drawArc(tint, 288f, 52f, false, origin, bounds, opacity * .42f, style = pen(width * .47f))
 }
 
-private fun DrawScope.waterRipple(cx: Float, cy: Float, rx: Float, progress: Float, light: Boolean, alpha: Float) {
+private fun DrawScope.waterRipple(
+    cx: Float, cy: Float, rx: Float, progress: Float, light: Boolean, alpha: Float, haloEnabled: Boolean = true
+) {
     val phase = progress.coerceIn(0f, 1f)
     val opacity = alpha * (1f - phase * phase)
     if (opacity <= 0f || rx <= 0f) return
     val center = Offset(cx, cy)
     val tint = if (light) rainLight else rainTeal
     val radius = rx * (.14f + .86f * rippleExpansion(phase))
-    val halo = radius * 1.34f
-    scale(1f, .27f, center) {
-        drawCircle(
-            brush = Brush.radialGradient(
-                0f to Color(0xFF073C36).copy(alpha = opacity * .13f),
-                .72f to tint.copy(alpha = opacity * .24f),
-                1f to Color.Transparent,
-                center = center, radius = halo
-            ),
-            radius = halo, center = center
-        )
+    if (haloEnabled) {
+        val halo = radius * 1.34f
+        scale(1f, .27f, center) {
+            drawCircle(
+                brush = Brush.radialGradient(
+                    0f to Color(0xFF073C36).copy(alpha = opacity * .13f),
+                    .72f to tint.copy(alpha = opacity * .24f),
+                    1f to Color.Transparent,
+                    center = center, radius = halo
+                ),
+                radius = halo, center = center
+            )
+        }
     }
     val crestWidth = 1.7f - .4f * phase
     rippleCrest(center, radius, tint, opacity, crestWidth)
@@ -227,6 +234,110 @@ private fun DrawScope.bambooLeaf(color: Color, alpha: Float) {
     drawPath(Shapes.windVein, chalk, alpha * .35f, style = pen(.8f))
 }
 
+private const val FULL_TURN = 6.2831855f
+
+private fun burstVariation(seed: Int, index: Int, property: Int): Float {
+    var hash = seed xor (index * 0x45D9F3B) xor (property * 0x27D4EB2D)
+    hash = (hash xor (hash ushr 16)) * 0x45D9F3B
+    hash = (hash xor (hash ushr 16)) * 0x45D9F3B
+    return ((hash xor (hash ushr 16)) and 0x00FFFFFF) / 16777216f
+}
+
+private fun DrawScope.celadonTapBurst(progress: Float, dark: Boolean, count: Int, seed: Int) {
+    val posting = count >= 5
+    // The flash ripple shares the atmosphere's crests and splash, without building a gradient per frame.
+    waterRipple(0f, 0f, if (posting) 32f else 25f, progress, light = dark, alpha = .8f, haloEnabled = false)
+    if (posting) {
+        val tint = if (dark) rainLight else rainTeal
+        repeat(count - 3) { index ->
+            val delay = .035f + .026f * index
+            val phase = ((progress - delay) / (1f - delay)).coerceAtLeast(0f)
+            val jump = waterDropJump(phase)
+            if (jump > 0f) {
+                val spread = 11f + 8f * burstVariation(seed, index, 6)
+                val direction = if (index % 2 == 0) 1f else -1f
+                val x = direction * spread * (phase / .36f)
+                val y = -jump * (.66f + .44f * burstVariation(seed, index, 7)) + index * .8f
+                at(x, y, .1f, direction * 15f) { raindrop(.7f * jump / 6.5f, dark, tint) }
+            }
+        }
+    }
+}
+
+internal fun DrawScope.drawSeasonalTapBurst(theme: AppThemeStyle, dark: Boolean, group: TapBurstGroup, ageMillis: Float) {
+    val lifetime = group.lifetimeMillis.toFloat()
+    if (theme == AppThemeStyle.DYNAMIC_WALLPAPER || group.count <= 0 || !(ageMillis >= 0f && ageMillis < lifetime)) return
+    val progress = ageMillis / lifetime
+    val posting = group.count >= 5
+    at(group.xPx, group.yPx, density) {
+        if (theme == AppThemeStyle.RU_CELADON) {
+            celadonTapBurst(progress, dark, group.count.coerceAtMost(7), group.seed)
+            return@at
+        }
+        val departure = 1f - (ageMillis / 90f).coerceAtMost(1f)
+        val spread = 1f - departure * departure * departure
+        val drift = ((ageMillis - 90f) / (lifetime - 90f)).coerceIn(0f, 1f)
+        val fade = ((progress - .13f) / .87f).coerceIn(0f, 1f)
+        val opacity = 1f - fade * fade * (3f - 2f * fade)
+        val ink = if (dark) Color(0xFFCFD2CB) else Color(0xFF3E5147)
+        val inkBurst = theme == AppThemeStyle.EINK_MONO
+        val count = if (inkBurst) (group.count - 1).coerceIn(2, 6) else group.count.coerceAtMost(7)
+        if (inkBurst) {
+            at(0f, 0f, .27f + 1.35f * rippleExpansion(progress), -8f) {
+                drawPath(Shapes.inkImpact, ink, opacity * .19f, style = pen(.82f))
+            }
+        }
+        val startAngle = FULL_TURN * burstVariation(group.seed, 0, 1)
+        repeat(count) { index ->
+            val wander = burstVariation(group.seed, index, 2)
+            val angle = startAngle + FULL_TURN * ((index + (wander - .5f) * .44f) / count)
+            val reach = (if (posting) 22f else 16f) + 14f * burstVariation(group.seed, index, 3)
+            val wobble = sin(drift * FULL_TURN * .78f + angle)
+            val fall = drift * drift
+            val x = cos(angle) * reach * spread + when (theme) {
+                AppThemeStyle.TURBO_CORAL -> 5.5f * wobble * drift
+                AppThemeStyle.MONET_LAVENDER -> 6f * drift
+                AppThemeStyle.EINK_MONO -> 4f * drift + 2f * wobble * drift
+                else -> 1.8f * wobble * drift
+            }
+            val y = sin(angle) * reach * spread * .79f + when (theme) {
+                AppThemeStyle.MONET_LAVENDER -> 9f * fall - 4f * drift
+                AppThemeStyle.OBSIDIAN_GOLD -> 2f * fall
+                else -> 10f * fall
+            }
+            val rotation = -26f + 52f * wander + drift * (26f - 52f * burstVariation(group.seed, index, 4))
+            val diameter = 7f + 5f * burstVariation(group.seed, index, 5)
+            val alpha = opacity * (.78f + .22f * wander)
+            when (theme) {
+                AppThemeStyle.HYPER_GLASS -> {
+                    val zoom = diameter / 44f
+                    if (!dark) at(x, y + .55f, zoom, rotation) { snow(nearFlakeShadow, alpha * .74f) }
+                    at(x, y, zoom, rotation) { snow(chalk, alpha) }
+                }
+                AppThemeStyle.TURBO_CORAL ->
+                    at(x, y, diameter / 54f, rotation + 17f * wobble * drift) { leaf(index, alpha) }
+                AppThemeStyle.MONET_LAVENDER -> {
+                    val tint = palePetals[index % palePetals.size]
+                    if (index % 3 == 0) at(x, y, diameter / 42f, rotation) { blossom(tint, alpha) }
+                    else at(x, y, diameter / 32f, rotation + 28f * drift) {
+                        drawPath(Shapes.singlePetal, tint, alpha)
+                        drawPath(Shapes.petalVein, Color(0xFF9D174D), alpha * .38f, style = pen(.8f))
+                    }
+                }
+                AppThemeStyle.OBSIDIAN_GOLD -> {
+                    val twinkle = .78f + .22f * sin(progress * FULL_TURN * 1.45f + angle)
+                    at(x, y, diameter / 40f * (1f - .32f * drift), rotation * .35f) {
+                        drawPath(Shapes.star, gold, alpha * twinkle)
+                    }
+                }
+                AppThemeStyle.EINK_MONO ->
+                    at(x, y, diameter / 58f, rotation + 35f * sin(angle)) { bambooLeaf(ink, alpha * .73f) }
+                AppThemeStyle.RU_CELADON, AppThemeStyle.DYNAMIC_WALLPAPER -> Unit
+            }
+        }
+    }
+}
+
 /** Monochrome miniature illustrations for the mode capsule and theme picker. */
 @Composable
 fun ThemeBadge(modifier: Modifier = Modifier, tint: Color = LocalHeroColors.current.heroText, style: AppThemeStyle = LocalThemeStyle.current) {
@@ -248,6 +359,52 @@ fun ThemeBadge(modifier: Modifier = Modifier, tint: Color = LocalHeroColors.curr
                     drawLine(tint, Offset(4f,4f), Offset(6f,21f), 1.6f, StrokeCap.Round)
                 }
                 AppThemeStyle.DYNAMIC_WALLPAPER -> Unit
+            }
+        }
+    }
+}
+
+/** Compact monochrome artwork for the leading edge of the budget capsule. */
+@Composable
+internal fun BudgetThemeMarker(markerTint: Color, modifier: Modifier = Modifier) {
+    val style = LocalThemeStyle.current
+    Canvas(modifier.size(14.dp)) {
+        val unit = size.minDimension / 48f
+        if (unit <= 0f) return@Canvas
+        at(center.x, center.y, unit) {
+            when (style) {
+                AppThemeStyle.HYPER_GLASS -> snow(markerTint, 1f)
+                AppThemeStyle.TURBO_CORAL -> at(0f, -3f, .75f) {
+                    drawPath(Shapes.ginkgo, markerTint)
+                    drawPath(Shapes.petiole, markerTint, style = pen(3.4f))
+                }
+                AppThemeStyle.MONET_LAVENDER -> {
+                    repeat(5) { petal ->
+                        rotate(petal * 72f, Offset.Zero) { drawPath(Shapes.flowerPetal, markerTint) }
+                    }
+                    drawCircle(markerTint, radius = 3.3f, center = Offset.Zero, alpha = .55f)
+                }
+                AppThemeStyle.RU_CELADON -> {
+                    at(0f, -4.5f, .65f) { drawPath(Shapes.drop, markerTint) }
+                    drawOval(markerTint, topLeft = Offset(-19f, 6.8f), size = Size(38f, 13.4f), style = pen(2.1f))
+                    drawOval(markerTint, topLeft = Offset(-10f, 10.8f), size = Size(20f, 5.4f), style = pen(1.8f))
+                }
+                AppThemeStyle.OBSIDIAN_GOLD -> {
+                    at(-2f, 2f, .87f) { drawPath(Shapes.star, markerTint) }
+                    drawCircle(markerTint, radius = 2.4f, center = Offset(15f, -14f))
+                }
+                AppThemeStyle.EINK_MONO -> {
+                    at(-8f, 4f, 1.13f, 61f) {
+                        drawPath(Shapes.rimBambooStalk, markerTint, style = pen(2f))
+                        drawPath(Shapes.rimBambooJoints, markerTint, style = pen(1.7f))
+                    }
+                    at(-14f, -6f, .29f, -24f) { drawPath(Shapes.inkLeaf, markerTint) }
+                    at(-14f, 2f, .28f, 23f) { drawPath(Shapes.inkLeaf, markerTint) }
+                }
+                AppThemeStyle.DYNAMIC_WALLPAPER -> {
+                    val dotRadius = 3.25.dp.toPx().coerceAtMost(size.minDimension / 2f)
+                    drawCircle(markerTint, radius = dotRadius / unit, center = Offset.Zero)
+                }
             }
         }
     }
@@ -629,4 +786,203 @@ private fun DrawScope.rainWatermark(width: Float, height: Float, tint: Color) {
             ), style = pen(1.1f))
         }
     }
+}
+
+/** Optical alignment for the plus glyph, in dp. Artwork itself is in the 29.2-radius SVG space. */
+internal fun fabPlusOffsetDp(style: AppThemeStyle): Float = when (style) {
+    AppThemeStyle.TURBO_CORAL, AppThemeStyle.MONET_LAVENDER, AppThemeStyle.EINK_MONO -> .6f
+    AppThemeStyle.HYPER_GLASS, AppThemeStyle.RU_CELADON, AppThemeStyle.OBSIDIAN_GOLD,
+    AppThemeStyle.DYNAMIC_WALLPAPER -> 0f
+}
+
+private val stillCrown = 0f to 0f
+
+internal fun fabCrownSway(clockSeconds: Float): Pair<Float, Float> {
+    val phase = (1f - cos(clockSeconds * (2f * Math.PI.toFloat() / 3.8f))) * .5f
+    if (phase == 0f) return stillCrown
+    return (-.8f * phase) to (.8f * phase)
+}
+
+// Small-size variants of the ledger illustrations. Keep their stems, highlights and
+// gradients independent of the larger card artwork; paths are parsed once, never per frame.
+private object FabArt {
+    val fabGinkgoVeins = svg("M0,13 Q-6,3 -18,-12 M0,13 Q-2,2 -6,-18 M0,13 Q2,2 6,-18 M0,13 Q6,3 18,-12")
+    val fabGinkgoPetiole = svg("M0,14.2 C-0.3,17.5 -1.2,20.5 -2.6,22.5")
+    val ginkgoLight = Brush.linearGradient(
+        0f to Color(0xFFFEF08A), .55f to Color(0xFFFBBF24), 1f to Color(0xFFD97706),
+        start = Offset(-15f, -20f), end = Offset(15f, 12f)
+    )
+    val branch = svg("M-26,-12.5 C-21.5,-24 -10,-31.5 4,-31.8")
+    val stem = svg("M-0.5,-31.6 C1.5,-33.2 2.8,-34.2 3.6,-34.6")
+    val fabDrop = svg("M0,-8.2 C1.2,-4.6 3.4,-2.6 3.4,0 A3.4,3.4 0 0 1 -3.4,0 C-3.4,-2.6 -1.2,-4.6 0,-8.2 Z")
+    private fun dew(start: Color, end: Color) = Brush.linearGradient(
+        listOf(start, end), start = Offset(-3f, -8f), end = Offset(3f, 3.4f)
+    )
+    val dayDew = dew(Color(0xFFB9DED3), Color(0xFF3F8F7C))
+    val nightDew = dew(Color(0xFFCCFBF1), Color(0xFF5EEAD4))
+    val fabStar = svg("M0,-12 Q1.6,-1.6 12,0 Q1.6,1.6 0,12 Q-1.6,1.6 -12,0 Q-1.6,-1.6 0,-12 Z")
+    val goldArc = Brush.horizontalGradient(
+        0f to Color(0x00E5B869), .6f to Color(0xBFFDE68A), 1f to Color(0xFFFEF3C7),
+        startX = -25f, endX = 16f
+    )
+    val starCenter = Offset(17.8f, -26.4f)
+    val starGlow = Brush.radialGradient(
+        listOf(gold.copy(alpha = .38f), gold.copy(alpha = 0f)), center = starCenter, radius = 8f
+    )
+    val bamboo = svg("M-23,-14 C-19,-24 -11,-29 -1,-30")
+    val upperLeaf = svg("M-9,-28.5 C-2,-35.5 8,-36.5 15.5,-33 C8,-27.5 -1,-26 -9,-28.5 Z")
+    val rightLeaf = svg("M-3,-29.6 C4,-30.2 10.5,-28.2 14.5,-24.6 C8.5,-24.4 2.5,-26.4 -3,-29.6 Z")
+    val leftLeaf = svg("M-17,-22 C-14,-29.5 -8,-33.5 -1.5,-34 C-6,-28 -11,-24.5 -17,-22 Z")
+}
+
+/** Overlay on the outer rim. It deliberately paints beyond the box, without owning a hit target. */
+@Composable
+internal fun FabSeasonalCrown(modifier: Modifier = Modifier) {
+    val style = LocalThemeStyle.current
+    if (!hasCardArtwork(style)) return
+    val dark = LocalDarkAppearance.current
+    val motion = LocalThemeMotion.current
+    val clock = LocalThemeClock.current
+    Canvas(modifier) {
+        val unit = (size.minDimension / 2f) / 29.2f
+        if (unit <= 0f) return@Canvas
+        // Read the shared clock in the draw phase only. Static crowns don't subscribe to it.
+        val sway = if (motion) fabCrownSway(clock.floatValue) else stillCrown
+        val origin = center
+        withTransform({
+            translate(origin.x, origin.y)
+            scale(unit, unit, Offset.Zero)
+        }) {
+            when (style) {
+                AppThemeStyle.HYPER_GLASS -> fabSnow(dark, sway)
+                AppThemeStyle.TURBO_CORAL -> fabGinkgo(dark, sway)
+                AppThemeStyle.MONET_LAVENDER -> fabSakura(dark, sway)
+                AppThemeStyle.RU_CELADON -> fabDew(dark, sway)
+                AppThemeStyle.OBSIDIAN_GOLD -> fabStarlight(sway)
+                AppThemeStyle.EINK_MONO -> fabBamboo(dark, sway)
+                AppThemeStyle.DYNAMIC_WALLPAPER -> Unit
+            }
+        }
+    }
+}
+
+// Transform the principal motif about the bottom center of its own bounds in SVG space.
+private inline fun DrawScope.swayAt(
+    sway: Pair<Float, Float>, pivot: Offset, block: DrawScope.() -> Unit
+) = withTransform({ translate(0f, sway.first); rotate(sway.second, pivot) }, block)
+
+private fun DrawScope.drawFabSnowflake(
+    cx: Float, cy: Float, r: Float, color: Color, strokeWidth: Float, rotDeg: Float
+) = at(cx, cy, 1f, rotDeg) {
+    val fork = Offset(0f, -.52f * r)
+    repeat(6) { arm ->
+        rotate(arm * 60f, Offset.Zero) {
+            drawLine(color, Offset.Zero, Offset(0f, -r), strokeWidth, StrokeCap.Round)
+            drawLine(color, fork, Offset(-.27f * r, -.78f * r), strokeWidth, StrokeCap.Round)
+            drawLine(color, fork, Offset(.27f * r, -.78f * r), strokeWidth, StrokeCap.Round)
+        }
+    }
+    drawCircle(color, .14f * r, Offset.Zero)
+}
+
+private fun DrawScope.fabSnow(dark: Boolean, sway: Pair<Float, Float>) {
+    swayAt(sway, Offset(18.5f, -20.5f)) {
+        drawFabSnowflake(18.5f, -28.5f, 8f, if (dark) Color(0xFF93C5FD) else Color(0xFF4C8DE6), 1.5f, 8f)
+    }
+    drawFabSnowflake(-12f, -33.8f, 4.8f, if (dark) Color(0xFFBFDBFE) else Color(0xFF7BAFEF), 1.2f, -12f)
+    val ice = if (dark) Color(0xFFDBEAFE) else Color(0xFF93C0F2)
+    drawFabSnowflake(-25.2f, -23.6f, 2.8f, ice, 1f, 20f)
+    drawCircle(ice, .9f, Offset(3.6f, -36.6f))
+    drawCircle(if (dark) Color(0xFFEFF6FF) else Color(0xFFA9CDF5), .8f, Offset(27.6f, -14.4f), .85f)
+}
+
+private fun DrawScope.fabGinkgo(dark: Boolean, sway: Pair<Float, Float>) {
+    at(15.6f, -26.3f, .48f, 36f) {
+        drawPath(Shapes.ginkgo, Color(0xFF3B1302), if (dark) .24f else .16f)
+    }
+    swayAt(sway, Offset(17.8f, -19.5f)) {
+        at(15f, -27.5f, .48f, 36f) {
+            val vein = Color(0xFFB45309)
+            drawPath(Shapes.ginkgo, FabArt.ginkgoLight)
+            drawPath(Shapes.ginkgo, vein, style = pen(1.5f))
+            drawPath(FabArt.fabGinkgoVeins, vein, .4f, style = pen(1.1f))
+            drawPath(FabArt.fabGinkgoPetiole, vein, style = pen(2.6f))
+        }
+    }
+    at(-5f, -31.5f, .30f, -24f) {
+        drawPath(Shapes.ginkgo, Color(0xFFF59E0B))
+        drawPath(Shapes.ginkgo, amber, style = pen(2f))
+    }
+    at(-23f, -27f, .18f, -60f) { drawPath(Shapes.ginkgo, Color(0xFFFBBF24), .85f) }
+}
+
+private fun DrawScope.fabSakura(dark: Boolean, sway: Pair<Float, Float>) {
+    val branch = if (dark) Color(0xFF9D4B74) else Color(0xFF581C3C)
+    val pink = Color(0xFFF9A8D4)
+    val heart = Color(0xFFF472B6)
+    drawPath(FabArt.branch, branch, style = pen(1.9f))
+    drawPath(FabArt.stem, branch, style = pen(1.1f))
+    at(4.6f, -35.6f, 1f, 30f) {
+        val top = Offset(-2.2f, -2.9f)
+        val bounds = Size(4.4f, 5.8f)
+        drawOval(pink, top, bounds)
+        drawOval(Color(0xFFEC4899), top, bounds, style = pen(.5f))
+    }
+    swayAt(sway, Offset(-13.5f, -18.7f)) {
+        at(-13.5f, -27.5f, .46f, -8f) {
+            repeat(5) { n ->
+                rotate(n * 72f, Offset.Zero) {
+                    drawPath(Shapes.flowerPetal, Color(0xFFFCE7F3))
+                    drawPath(Shapes.flowerPetal, pink, style = pen(.9f))
+                }
+            }
+            drawCircle(heart, 3.4f, Offset.Zero)
+            repeat(5) { n ->
+                rotate(n * 72f, Offset.Zero) { drawCircle(Color(0xFFFDE047), 1.05f, Offset(0f, -5.4f)) }
+            }
+        }
+    }
+    at(19.5f, -27f, .34f, 40f) {
+        drawPath(Shapes.singlePetal, Color(0xFFFBCFE8))
+        drawPath(Shapes.singlePetal, heart, style = pen(1.2f))
+    }
+    at(27f, -15.5f, .24f, -25f) { drawPath(Shapes.singlePetal, pink, .8f) }
+}
+
+private fun DrawScope.fabDew(dark: Boolean, sway: Pair<Float, Float>) {
+    val inner = if (dark) Color(0xFF6FC2AE).copy(alpha = .56f) else rainTeal.copy(alpha = .5f)
+    val outer = if (dark) Color(0xFF99F6E4).copy(alpha = .30f) else rainTeal.copy(alpha = .26f)
+    drawArc(inner, -160f, 62f, false, Offset(-32.4f, -32.4f), Size(64.8f, 64.8f), style = pen(1.4f))
+    drawArc(outer, -145f, 35f, false, Offset(-35.8f, -35.8f), Size(71.6f, 71.6f), style = pen(1.1f))
+    swayAt(sway, Offset(21.1f, -20f)) {
+        at(21.1f, -23.4f, 1f, 20f) {
+            drawPath(FabArt.fabDrop, if (dark) FabArt.nightDew else FabArt.dayDew)
+            drawPath(FabArt.fabDrop, if (dark) Color(0xFF2DD4BF) else rainTeal, style = pen(.6f))
+            drawCircle(Color.White, .95f, Offset(-1.2f, -.6f), .9f)
+        }
+    }
+}
+
+private fun DrawScope.fabStarlight(sway: Pair<Float, Float>) {
+    drawArc(FabArt.goldArc, -142f, 82f, false, Offset(-31.8f, -31.8f), Size(63.6f, 63.6f), style = pen(1.5f))
+    drawCircle(FabArt.starGlow, 8f, FabArt.starCenter)
+    swayAt(sway, Offset(17.8f, -18.96f)) {
+        at(17.8f, -26.4f, .62f) { drawPath(FabArt.fabStar, gold) }
+    }
+    at(-12f, -35.2f, .30f) { drawPath(FabArt.fabStar, Color(0xFFE5B869)) }
+    drawCircle(gold, .9f, Offset(-22.5f, -28.5f), .8f)
+}
+
+private fun DrawScope.fabBamboo(dark: Boolean, sway: Pair<Float, Float>) {
+    val ink = if (dark) Color(0xFFE4E4E7) else Color(0xFF27272A)
+    val joint = if (dark) Color(0xFF18181B) else Color(0xFFFAFAFA)
+    drawPath(FabArt.bamboo, ink, style = pen(2f))
+    drawLine(joint, Offset(-17.6f, -22.6f), Offset(-15.2f, -20.6f), 1f, StrokeCap.Round)
+    drawLine(joint, Offset(-9.6f, -28.4f), Offset(-8.4f, -25.8f), 1f, StrokeCap.Round)
+    swayAt(sway, Offset(-.75f, -22f)) {
+        drawPath(FabArt.upperLeaf, if (dark) Color(0xFFF4F4F5) else Color(0xFF18181B))
+        drawPath(FabArt.rightLeaf, if (dark) Color(0xFFD4D4D8) else Color(0xFF3F3F46), .9f)
+        drawPath(FabArt.leftLeaf, if (dark) Color(0xFFA1A1AA) else Color(0xFF71717A), .8f)
+    }
+    drawCircle(if (dark) Color(0xFFD4D4D8) else ink, .9f, Offset(20f, -30f), .5f)
 }

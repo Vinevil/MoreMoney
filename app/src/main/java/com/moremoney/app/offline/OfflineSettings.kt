@@ -16,13 +16,8 @@ import androidx.compose.material.icons.automirrored.rounded.HelpOutline
 import androidx.compose.material.icons.rounded.Restore
 import androidx.compose.material.icons.rounded.Save
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -42,6 +37,11 @@ import com.moremoney.app.LedgerPickerRequest
 import com.moremoney.app.LocalLedgerPickers
 import com.moremoney.app.PickerPurpose
 import com.moremoney.app.data.Account
+import com.moremoney.app.ui.SubtleTonalButton
+import com.moremoney.app.ui.SubtleButton
+import com.moremoney.app.ui.SubtleOutlinedButton
+import com.moremoney.app.ui.SubtleMenuItem
+import com.moremoney.app.ui.SubtleTonalIconButton
 import com.moremoney.app.ui.ActionDivider
 import com.moremoney.app.ui.ActionRow
 import com.moremoney.app.ui.InfoCard
@@ -134,7 +134,7 @@ fun OfflineSettings(
     InfoCard(modifier) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(strings.choose("离线数据迁移", "Offline Data"), Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-                FilledTonalIconButton(onClick = { dialog = FileDialog.HELP }) {
+                SubtleTonalIconButton(onClick = { dialog = FileDialog.HELP }) {
                     Icon(Icons.AutoMirrored.Rounded.HelpOutline, strings.choose("导入和备份帮助", "Import and Backup Help"))
                 }
             }
@@ -216,11 +216,11 @@ fun OfflineSettings(
             onDismissRequest = { dialog = null },
             title = { Text(strings.choose("导出 CSV 流水", "Export Entries as CSV")) },
             text = { Text(strings.choose("CSV 会以明文保存当前账本的流水表。完整迁移账本和小票时，请使用加密备份。", "CSV exports this ledger's entries in plain text. Use an encrypted backup to move complete ledgers and receipts.")) },
-            confirmButton = { Button(onClick = {
+            confirmButton = { SubtleButton(onClick = {
                 dialog = null
                 launchPicker(PickerPurpose.CSV, "MoreMoney_${LocalDate.now()}.csv")
             }) { Text(strings.choose("选择保存位置", "Choose Save Location")) } },
-            dismissButton = { OutlinedButton(onClick = { dialog = null }) { Text(strings.choose("取消", "Cancel")) } },
+            dismissButton = { SubtleOutlinedButton(onClick = { dialog = null }) { Text(strings.choose("取消", "Cancel")) } },
         )
         FileDialog.HELP -> AlertDialog(
             onDismissRequest = { dialog = null },
@@ -232,7 +232,7 @@ fun OfflineSettings(
                     Text(strings.choose("例如换手机时，先在旧手机创建 .mmbak，再通过系统文件选择器在新手机打开，并输入原口令。恢复会覆盖同类型的账本。", "To move to a new phone, create an .mmbak file on the old phone. Open it with the new phone's file picker and enter the original password. Restoring replaces ledgers of the corresponding type."))
                 }
             },
-            confirmButton = { Button(onClick = { dialog = null }) { Text(strings.choose("关闭", "Close")) } },
+            confirmButton = { SubtleButton(onClick = { dialog = null }) { Text(strings.choose("关闭", "Close")) } },
         )
         null -> Unit
     }
@@ -241,7 +241,7 @@ fun OfflineSettings(
         AlertDialog(
             onDismissRequest = { message = null },
             text = { Text(text) },
-            confirmButton = { Button(onClick = { message = null }) { Text(strings.choose("知道了", "Got It")) } },
+            confirmButton = { SubtleButton(onClick = { message = null }) { Text(strings.choose("知道了", "Got It")) } },
         )
     }
 }
@@ -258,12 +258,12 @@ private fun ImportDialog(preview: ImportPreview, accounts: List<Account>, onDism
         text = {
             Column {
                 Text(strings.choose("识别到 ${preview.transactions} 笔待处理记录，已跳过 ${preview.skipped} 行。", "Ready to import: ${preview.transactions}. Skipped rows: ${preview.skipped}."))
-                FilledTonalButton(onClick = { expanded = true }) {
+                SubtleTonalButton(onClick = { expanded = true }) {
                     Text(selected?.let { strings.userName(it.name) } ?: strings.choose("选择账户", "Select Account"))
                 }
                 DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
                     accounts.forEach { account ->
-                        DropdownMenuItem(text = { Text(strings.userName(account.name)) }, onClick = {
+                        SubtleMenuItem(text = { Text(strings.userName(account.name)) }, onClick = {
                             selectedId = account.id
                             expanded = false
                         })
@@ -271,8 +271,8 @@ private fun ImportDialog(preview: ImportPreview, accounts: List<Account>, onDism
                 }
             }
         },
-        confirmButton = { Button(enabled = selected != null, onClick = { selected?.let { onConfirm(it.id) } }) { Text(strings.choose("导入", "Import")) } },
-        dismissButton = { OutlinedButton(onClick = onDismiss) { Text(strings.choose("取消", "Cancel")) } },
+        confirmButton = { SubtleButton(enabled = selected != null, onClick = { selected?.let { onConfirm(it.id) } }) { Text(strings.choose("导入", "Import")) } },
+        dismissButton = { SubtleOutlinedButton(onClick = onDismiss) { Text(strings.choose("取消", "Cancel")) } },
     )
 }
 
@@ -309,13 +309,13 @@ private fun PasswordDialog(
             }
         },
         confirmButton = {
-            Button(enabled = password.length >= 8 && (!confirmPassword || password == confirmation), onClick = {
+            SubtleButton(enabled = password.length >= 8 && (!confirmPassword || password == confirmation), onClick = {
                 val entered = password.toCharArray()
                 password = ""
                 confirmation = ""
                 onConfirm(entered)
             }) { Text(action) }
         },
-        dismissButton = { OutlinedButton(onClick = onDismiss) { Text(strings.choose("取消", "Cancel")) } },
+        dismissButton = { SubtleOutlinedButton(onClick = onDismiss) { Text(strings.choose("取消", "Cancel")) } },
     )
 }

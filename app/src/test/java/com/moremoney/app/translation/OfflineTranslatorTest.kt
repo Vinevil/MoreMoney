@@ -82,9 +82,40 @@ class OfflineTranslatorTest {
         assertEquals("零钱通", chinese.userText("WeChat Mini Fund"))
         assertNull(TranslationText.key("Steam 2026", EN))
         assertNull(TranslationText.key("¥26.50", ZH))
-        assertNull(TranslationText.key("咖啡 iCloud", ZH))
-        assertEquals(TranslationKey(EN, "咖啡 iCloud"), TranslationText.key("咖啡 iCloud", EN))
         assertEquals(TranslationKey(ZH, "Pet Hospital"), TranslationText.key("Pet Hospital", ZH))
+    }
+
+    @Test fun mixedChineseNotesProtectBrandNamesAndAbbreviations() {
+        for (source in listOf("咖啡 iCloud", "Shake Shack 汉堡", "备份 PDF VIP ATM POS ICBC", "编号 AB42 / A B")) {
+            assertNull(TranslationText.key(source, ZH))
+            assertEquals(TranslationKey(EN, source), TranslationText.key(source, EN))
+        }
+        assertTrue(TranslationText.keys("iCloud").isEmpty())
+        assertTrue(TranslationText.keys("PDF").isEmpty())
+        val oldCache = TranslationSnapshot(mapOf(TranslationKey(ZH, "iCloud") to "旧缓存音译"))
+        assertEquals("iCloud", AppStrings(ZH, oldCache).userText("iCloud"))
+        val latte = TranslationKey(ZH, "星巴克 Latte")
+        assertEquals(latte, TranslationText.key(latte.source, ZH))
+        assertEquals("星巴克 拿铁", TranslationText.translate(latte) { error("The finance glossary should translate Latte") })
+    }
+
+    @Test fun mixedChineseNotesTranslateOnlyEligibleLatinSpansWithTheOnnxModel() = openModel("en_zh").use { model ->
+        val source = "  报销：Pet Hospital，存到 iCloud（PDF）。\r\nShake Shack 汉堡  "
+        val key = checkNotNull(TranslationText.key(source, ZH))
+        assertEquals(setOf(ZH, EN), TranslationText.keys(source).map { it.target }.toSet())
+        val translated = TranslationText.translate(key, model::translate)
+        assertTrue(translated.startsWith("  报销："))
+        assertTrue(translated.contains("宠物"))
+        assertTrue(translated.contains("医院"))
+        assertTrue(translated.endsWith("，存到 iCloud（PDF）。\r\nShake Shack 汉堡  "))
+        val snapshot = TranslationSnapshot(mapOf(key to translated, TranslationKey(EN, source) to "A reimbursable bill"))
+        for (language in listOf(ZH, EN)) {
+            val strings = AppStrings(language, snapshot)
+            assertTrue(strings.matchesUserText(source, "宠物"))
+            assertTrue(strings.matchesUserText(source, "reimbursable"))
+            assertTrue(strings.matchesUserText(source, "Pet Hospital"))
+        }
+        assertEquals(source, AppStrings(ZH).userText(source))
     }
 
     @Test fun longMultilineNotesKeepLineSeparatorsAndTranslateTheFinalSentence() = openModel("zh_en").use { model ->

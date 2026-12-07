@@ -10,6 +10,7 @@ import com.moremoney.app.data.Entry
 import com.moremoney.app.data.EntryType
 import com.moremoney.app.data.LedgerRepository
 import com.moremoney.app.domain.Money
+import com.moremoney.app.domain.normalizeCurrencySymbol
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.CancellationException
@@ -214,7 +215,7 @@ class OfflineData @Inject constructor(
         val accounts = book.accounts.associate { it.id to it.name }
         val formatter = DateTimeFormatter.ofPattern("uuuu-MM-dd HH:mm:ss", Locale.ROOT).withZone(ZoneId.systemDefault())
         context.openOutput(uri).bufferedWriter(Charsets.UTF_8).use { writer ->
-            writer.write("\uFEFF日期,类型,金额(元),分类,账户,转入账户,备注,标签\r\n")
+            writer.write(ledgerCsvHeader(book.ledger.currencySymbol))
             book.entries.sortedByDescending(Entry::occurredAt).forEach { entry ->
                 ensureActive()
                 val fields = listOf(
@@ -393,6 +394,12 @@ class OfflineData @Inject constructor(
         private const val backupPrefix = "moremoney-backup-"
         private val privatePrefixes = listOf(receiptTempPrefix, restorePrefix, backupPrefix)
     }
+}
+
+internal fun ledgerCsvHeader(currencySymbol: String): String {
+    val amount = "金额(${normalizeCurrencySymbol(currencySymbol)})"
+    val cell = if (amount.any { it == ',' || it == '"' || it == '\r' || it == '\n' }) csvCell(amount, protectFormula = false) else amount
+    return "\uFEFF日期,类型,$cell,分类,账户,转入账户,备注,标签\r\n"
 }
 
 private fun csvCell(value: String, protectFormula: Boolean): String {

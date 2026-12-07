@@ -1,20 +1,41 @@
 package com.moremoney.app.ui
 
 import android.content.res.Configuration
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.keyframes
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.PressInteraction
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.Backspace
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -24,6 +45,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.moremoney.app.LedgerPickerRequest
 import com.moremoney.app.LocalLedgerPickers
 import com.moremoney.app.PickerPurpose
@@ -31,8 +53,14 @@ import com.moremoney.app.data.*
 import com.moremoney.app.domain.Money
 import com.moremoney.app.offline.OfflineData
 import com.moremoney.app.platform.PlatformFeedback
+import com.moremoney.app.ui.theme.LocalDarkAppearance
 import com.moremoney.app.ui.theme.LocalFinanceColors
+import com.moremoney.app.ui.theme.exemptTapBurst
+import com.moremoney.app.ui.theme.rememberSavedTapBurst
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.time.Instant
 import java.time.LocalDate
@@ -88,6 +116,10 @@ internal fun QuickEntry(
     onSaved: (Boolean, Boolean) -> Unit
 ) {
     val strings = LocalAppStrings.current
+    val currencySymbol = LocalCurrencySymbol.current
+    val motion = LocalUiMotion.current
+    val hapticEnabled = haptics && LocalHaptics.current
+    val tick = rememberTick()
     val tracking = LocalTrackAccounts.current && !editor.practice
     val initial = editor.original
     val isEditing = initial != null && !editor.copy && !editor.refund
@@ -115,8 +147,9 @@ internal fun QuickEntry(
     var error by remember { mutableStateOf("") }
     var shakeCount by remember { mutableIntStateOf(0) }
     val shake = remember { Animatable(0f) }
-    LaunchedEffect(shakeCount) {
-        if (shakeCount > 0) shake.animateTo(0f, keyframes {
+    LaunchedEffect(shakeCount, motion) {
+        if (!motion) shake.snapTo(0f)
+        else if (shakeCount > 0) shake.animateTo(0f, keyframes {
             durationMillis = 180
             -8f at 40
             8f at 85
@@ -161,10 +194,10 @@ internal fun QuickEntry(
         }
     }
     fun press(key: String) {
-        if (haptics) PlatformFeedback.key(view)
+        if (busy) return
+        if (hapticEnabled) PlatformFeedback.key(view)
         expression = when (key) {
             "清空" -> ""
-            "⌫" -> expression.dropLast(1)
             "+", "−", "×", "÷" -> if (expression.isEmpty()) expression
                 else expression.trimEnd('+', '-', '×', '÷') + if (key == "−") "-" else key
             else -> if (expression.length >= 54) expression else expression + key
@@ -172,7 +205,15 @@ internal fun QuickEntry(
         error = ""
     }
 
-    fun submit(again: Boolean) {
+    fun erase(): Boolean {
+        if (busy || expression.isEmpty()) return false
+        expression = expression.dropLast(1)
+        error = ""
+        if (hapticEnabled) tick()
+        return expression.isNotEmpty()
+    }
+
+    fun submit(again: Boolean, showSavedBurst: () -> Unit) {
         if (busy) return
         val amount = entered
         val account = when {
@@ -195,7 +236,7 @@ internal fun QuickEntry(
         }
         if (error.isNotEmpty()) {
             shakeCount++
-            if (haptics) PlatformFeedback.reject(view)
+            if (hapticEnabled) PlatformFeedback.reject(view)
             return
         }
         checkNotNull(amount)
@@ -227,15 +268,16 @@ internal fun QuickEntry(
                         createdAt = if (isEditing) checkNotNull(initial).createdAt else System.currentTimeMillis(),
                         importKey = initial?.importKey.takeIf { isEditing }
                     ), tags)
+                    showSavedBurst()
                 }
-                if (haptics) PlatformFeedback.confirm(view)
+                if (hapticEnabled) PlatformFeedback.confirm(view)
                 if (again) { expression = ""; tags = emptyList(); draft.tagInput.value = ""; note = ""; draft.receipt = null }
                 onSaved(again, mode == EditMode.RECURRING)
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (failure: Exception) {
                 error = strings.text(friendlyError(failure))
-                if (haptics) PlatformFeedback.reject(view)
+                if (hapticEnabled) PlatformFeedback.reject(view)
             } finally { busy = false }
         }
     }
@@ -243,9 +285,17 @@ internal fun QuickEntry(
     val dismiss = { if (!busy) onDismiss() }
     val pinnedCalculator = LocalConfiguration.current.screenHeightDp >= 500
     val calculator: @Composable ColumnScope.() -> Unit = {
+        val dark = LocalDarkAppearance.current
+        val keyShape = RoundedCornerShape(14.dp)
+        val digitSurface = if (dark) palette.surfaceVariant.copy(alpha = .86f) else Color.White.copy(alpha = .94f)
+        val digitBorder = palette.outline.copy(alpha = if (dark) .18f else .22f)
+        val operationSurface = palette.primaryContainer.copy(alpha = if (dark) .58f else .78f)
+        val operationBorder = palette.primary.copy(alpha = if (dark) .24f else .14f)
         Surface(
             Modifier.fillMaxWidth().graphicsLayer { translationX = shake.value },
-            shape = RoundedCornerShape(16.dp), color = palette.surfaceVariant.copy(alpha = .75f), border = cardBorder()
+            shape = RoundedCornerShape(16.dp),
+            color = palette.surfaceVariant.copy(alpha = if (dark) .78f else .68f),
+            border = BorderStroke(1.dp, palette.outline.copy(alpha = if (dark) .22f else .24f)),
         ) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 TextField(
@@ -273,31 +323,80 @@ internal fun QuickEntry(
             listOf("1", "2", "3", "÷"),
             listOf(".", "0", "+", "−")
         ).forEach { row ->
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(Modifier.fillMaxWidth().exemptTapBurst(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 row.forEach { key ->
                     val numeric = key == "." || key[0].isDigit()
+                    val interaction = remember { MutableInteractionSource() }
+                    val base = if (numeric) digitSurface else operationSurface
+                    val color = keypadPressColor(interaction, base, palette.onSurface)
+                    val backspace = key == "⌫"
                     Surface(
-                        onClick = { press(key) }, enabled = !busy, modifier = Modifier.weight(1f),
-                        shape = RoundedCornerShape(14.dp), color = if (numeric) palette.surface else palette.primaryContainer.copy(alpha = .55f),
-                        border = BorderStroke(1.dp, if (numeric) palette.outline.copy(alpha = .62f) else palette.primary.copy(alpha = .32f))
+                        onClick = { if (backspace) erase() else press(key) }, enabled = !busy,
+                        modifier = Modifier.weight(1f).pressScale(interaction)
+                            .then(if (backspace) Modifier.backspacePress(!busy, interaction, ::erase) else Modifier),
+                        interactionSource = interaction, shape = keyShape, color = color,
+                        border = BorderStroke(1.dp, if (numeric) digitBorder else operationBorder),
                     ) {
                         Box(Modifier.heightIn(min = 48.dp).padding(5.dp), contentAlignment = Alignment.Center) {
-                            Text(key, color = if (numeric) palette.onSurface else palette.primary, fontWeight = FontWeight.SemiBold)
+                            if (backspace) {
+                                Icon(Icons.AutoMirrored.Outlined.Backspace, strings.choose("退格", "Backspace"),
+                                    modifier = Modifier.size(20.dp), tint = palette.primary)
+                            } else {
+                                Text(
+                                    key, color = if (numeric) palette.onSurface else palette.primary,
+                                    style = MaterialTheme.typography.bodyLarge.copy(
+                                        fontSize = if (numeric) 19.sp else 20.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        fontFeatureSettings = if (numeric) "tnum" else null,
+                                    ),
+                                    maxLines = 1,
+                                )
+                            }
                         }
                     }
                 }
             }
         }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            OutlinedButton(onClick = { press("清空") }, enabled = !busy, modifier = Modifier.heightIn(min = 48.dp),
-                contentPadding = PaddingValues(horizontal = 12.dp)) { Text(strings.choose("清空", "Clear")) }
+        Row(Modifier.fillMaxWidth().exemptTapBurst(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            val clearInteraction = remember { MutableInteractionSource() }
+            OutlinedButton(
+                onClick = { press("清空") }, enabled = !busy,
+                modifier = Modifier.height(48.dp).pressScale(clearInteraction), interactionSource = clearInteraction,
+                shape = keyShape, border = BorderStroke(1.dp, palette.outline.copy(alpha = .24f)),
+                colors = ButtonDefaults.outlinedButtonColors(containerColor = keypadPressColor(
+                    clearInteraction, digitSurface, palette.onSurface
+                )), contentPadding = PaddingValues(horizontal = 12.dp)
+            ) { Text(strings.choose("清空", "Clear"), maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }
             if (!isEditing && !editor.practice && mode != EditMode.RECURRING) {
-                FilledTonalButton(onClick = { submit(true) }, enabled = !busy, modifier = Modifier.weight(1.1f).heightIn(min = 48.dp),
-                    contentPadding = PaddingValues(horizontal = 8.dp)) { Text(strings.choose("再记一笔", "Save & Add Another"), textAlign = TextAlign.Center) }
+                val againInteraction = remember { MutableInteractionSource() }
+                val againBurst = rememberSavedTapBurst()
+                FilledTonalButton(
+                    onClick = { submit(true, againBurst::show) }, enabled = !busy,
+                    modifier = Modifier.weight(1.1f).height(48.dp)
+                        .onGloballyPositioned(againBurst::position).pressScale(againInteraction),
+                    interactionSource = againInteraction, shape = keyShape,
+                    colors = ButtonDefaults.filledTonalButtonColors(containerColor = keypadPressColor(
+                        againInteraction, palette.secondaryContainer, palette.onSecondaryContainer
+                    )),
+                    contentPadding = PaddingValues(horizontal = 8.dp)
+                ) {
+                    Text(strings.choose("再记一笔", "Save & Next"), maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+                }
             }
-            Button(onClick = { submit(false) }, enabled = !busy, modifier = Modifier.weight(1f).heightIn(min = 48.dp),
-                shape = RoundedCornerShape(14.dp), contentPadding = PaddingValues(horizontal = 8.dp)) {
-                Text(strings.choose("完成", "Done"), color = if (busy) Color.Unspecified else palette.onPrimary, fontWeight = FontWeight.Bold)
+            val doneInteraction = remember { MutableInteractionSource() }
+            val doneBurst = rememberSavedTapBurst()
+            Button(
+                onClick = { submit(false, doneBurst::show) }, enabled = !busy,
+                modifier = Modifier.weight(1f).height(48.dp)
+                    .onGloballyPositioned(doneBurst::position).pressScale(doneInteraction),
+                interactionSource = doneInteraction, shape = keyShape,
+                colors = ButtonDefaults.buttonColors(containerColor = keypadPressColor(
+                    doneInteraction, palette.primary.copy(alpha = .96f), palette.onPrimary, .12f
+                )),
+                contentPadding = PaddingValues(horizontal = 8.dp)
+            ) {
+                Text(strings.choose("完成", "Done"), color = if (busy) Color.Unspecified else palette.onPrimary,
+                    fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
             }
         }
     }
@@ -305,19 +404,25 @@ internal fun QuickEntry(
         title = when { editor.practice -> strings.choose("试记一笔", "Practice Entry"); isEditing -> strings.choose("修改账单", "Edit Entry"); else -> strings.choose("记一笔", "Add Entry") },
         onDismiss = dismiss,
         help = if (mode == EditMode.REFUND) ({
-            ContextHelp(strings.choose("退款冲抵", "Refunds and Expenses"), strings.choose("例如网购支出 ¥100，收到 ¥60 退款后关联原单，净支出变为 ¥40。退款回到所选账户，收入统计保持原值。", "For a ¥100 purchase, link a ¥60 refund to the expense to show ¥40 net spending. The refund goes to the selected account and income totals stay the same."))
+            ContextHelp(strings.choose("退款冲抵", "Refunds and Expenses"), strings.choose(
+                "例如网购支出 ${currencySymbol}100，收到 ${currencySymbol}60 退款后关联原单，净支出变为 ${currencySymbol}40。退款回到所选账户，收入统计保持原值。",
+                "For a ${currencySymbol}100 purchase, link a ${currencySymbol}60 refund to the expense to show ${currencySymbol}40 net spending. The refund goes to the selected account and income totals stay the same."
+            ))
         }) else null,
         footer = calculator.takeIf { pinnedCalculator }
     ) {
         if (editor.practice) InnerPanel {
             Text(strings.choose("试试按 16.5 ＋ 8，然后点完成。练习记录存入演示沙盒。", "Enter 16.5 + 8 and tap Done. Practice entries go to Demo Sandbox."))
-            FilledTonalButton(onClick = { expression = "16.5+8" }) { Text(strings.choose("填入示例算式", "Use Sample Expression")) }
+            val interaction = remember { MutableInteractionSource() }
+            FilledTonalButton(onClick = { expression = "16.5+8" }, interactionSource = interaction) {
+                Text(strings.choose("填入示例算式", "Use Sample Expression"), Modifier.pressScale(interaction, .96f))
+            }
         }
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             val modes = if (editor.practice || isEditing) listOf(mode)
                 else EditMode.entries.filter { tracking || it != EditMode.TRANSFER }
             modes.forEach { choice ->
-                FilterChip(
+                EntryFilterChip(
                     selected = mode == choice,
                     onClick = {
                         if (mode != choice) {
@@ -334,7 +439,7 @@ internal fun QuickEntry(
         if (mode == EditMode.RECURRING) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 OptionChip(recurrence, RecurrenceInterval.entries, { strings.text(it.label) }) { recurrence = it }
-                FilterChip(recurringIncome, { recurringIncome = !recurringIncome }, label = { Text(if (recurringIncome) strings.choose("收入", "Income") else strings.choose("支出", "Expense")) })
+                EntryFilterChip(recurringIncome, { recurringIncome = !recurringIncome }, label = { Text(if (recurringIncome) strings.choose("收入", "Income") else strings.choose("支出", "Expense")) })
                 OutlinedTextField(installments, { installments = it.take(4) }, Modifier.weight(1f), label = { Text(strings.choose("分期期数", "Installments")) }, singleLine = true)
             }
             Muted(strings.choose("日期为首次入账日。留空期数可持续按周期入账。", "The selected date is the first posting date. Leave installments blank to repeat indefinitely."))
@@ -345,26 +450,40 @@ internal fun QuickEntry(
                     group.forEach tile@ { item ->
                         if (item == null) {
                             NewCategoryTile(Modifier.weight(1f)) {
+                                tick()
                                 categoryForm = Category(ledgerId = book.ledger.id, name = "", type = moneyType)
                             }
                             return@tile
                         }
                         val selected = parent == item.id
                         val shape = RoundedCornerShape(14.dp)
+                        val interaction = remember(item.id) { MutableInteractionSource() }
+                        val pressed by interaction.collectIsPressedAsState()
+                        val normal = if (selected) palette.primaryContainer.copy(alpha = .55f) else palette.surface
+                        val tileColor by animateColorAsState(
+                            if (pressed) lerp(normal, palette.onSurface.copy(alpha = normal.alpha), .08f) else normal,
+                            uiTween(motion, 150), label = "entry-category-background"
+                        )
+                        val tileBorder by animateColorAsState(
+                            if (selected) palette.primary else palette.outline.copy(alpha = .35f),
+                            uiTween(motion, 150), label = "entry-category-border"
+                        )
                         Surface(
                             Modifier.weight(1f), shape = shape,
-                            color = if (selected) palette.primaryContainer.copy(alpha = .55f) else palette.surface,
-                            border = BorderStroke(1.dp, if (selected) palette.primary else palette.outline.copy(alpha = .35f))
+                            color = tileColor, border = BorderStroke(1.dp, tileBorder)
                         ) {
                             Column(
-                                Modifier.heightIn(min = 66.dp).clip(shape).selectable(selected, role = Role.RadioButton) {
+                                Modifier.heightIn(min = 66.dp).clip(shape).selectable(
+                                    selected = selected, interactionSource = interaction, indication = null, role = Role.RadioButton,
+                                ) {
+                                    tick()
                                     categoryId = item.id
                                     item.defaultAccountId?.takeIf { id -> book.accounts.any { it.id == id } }?.let { accountId = it }
                                 }.padding(horizontal = 3.dp, vertical = 6.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 verticalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterVertically)
                             ) {
-                                CategoryMark(item, size = 38.dp)
+                                CategoryMark(item, modifier = Modifier.selectionPop(selected), size = 38.dp)
                                 Text(strings.categoryName(item), style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                         }
@@ -372,19 +491,16 @@ internal fun QuickEntry(
                     repeat(5 - group.size) { Spacer(Modifier.weight(1f)) }
                 }
             }
-            val children = categories.filter { it.parentId != null && it.parentId == parent }
-            if (parent != null) Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                children.forEach { child ->
-                    FilterChip(child.id == currentCategory?.id, {
-                        categoryId = child.id
-                        child.defaultAccountId?.takeIf { id -> book.accounts.any { it.id == id } }?.let { accountId = it }
-                    }, label = { Text(strings.categoryName(child)) })
-                }
-                AssistChip(onClick = {
-                    categoryForm = Category(ledgerId = book.ledger.id, name = "", type = moneyType, parentId = parent)
-                }, label = { Text(strings.choose("+ 子分类", "+ Subcategory")) })
-            }
         }
+        val subcategories = parent?.takeIf { showCategories }?.let { parentId ->
+            EntrySubcategories(parentId, moneyType, categories.filter { it.parentId == parentId })
+        }
+        EntrySubcategoryPicker(subcategories, currentCategory?.id, onPick = { child ->
+            categoryId = child.id
+            child.defaultAccountId?.takeIf { id -> book.accounts.any { it.id == id } }?.let { accountId = it }
+        }, onCreate = { group ->
+            categoryForm = Category(ledgerId = book.ledger.id, name = "", type = group.type, parentId = group.parentId)
+        })
         if (mode == EditMode.REFUND) {
             val hidden = LocalHideMoney.current
             val names = book.categories.associate { it.id to strings.categoryName(it) }
@@ -392,7 +508,7 @@ internal fun QuickEntry(
                 if (item == null) if (refundables.isEmpty()) strings.choose("没有可退款原单", "No refundable expense") else strings.choose("请选择支出原单", "Select Original Expense")
                 else {
                     val label = strings.userText(item.note).ifBlank { names[item.categoryId] ?: strings.text(EntryType.EXPENSE.label) }
-                    "${strings.day(item.date())} · $label · ${if (hidden) "****" else moneyLabel(item.amountCents)}"
+                    "${strings.day(item.date())} · $label · ${if (hidden) "****" else moneyLabel(item.amountCents, currencySymbol)}"
                 }
             }) { refundId = it?.id; if (it != null) accountId = it.accountId }
             if (remainingRefund != null) Row(verticalAlignment = Alignment.CenterVertically) {
@@ -417,8 +533,11 @@ internal fun QuickEntry(
                 if (mode == EditMode.TRANSFER) OptionChip(targetId, accounts.keys.filter { it != accountId }, { accounts[it] ?: strings.choose("选择转入账户", "Select Destination Account") }) { targetId = it }
             }
             if (mode != EditMode.RECURRING && !editor.practice) {
-                AssistChip(onClick = { showTags = !showTags }, label = { Text(strings.choose("# 标签", "# Tags")) })
-                AssistChip(onClick = {
+                EntryAssistChip(onClick = {
+                    tick()
+                    showTags = !showTags
+                }, label = { Text(strings.choose("# 标签", "# Tags")) })
+                EntryAssistChip(onClick = {
                     if (draft.receipt == null) try {
                         pickers.launch(LedgerPickerRequest(PickerPurpose.RECEIPT, book.ledger.id, initial?.id, editor.copy, editor.refund))
                     } catch (failure: RuntimeException) { error = strings.text(friendlyError(failure)) }
@@ -426,10 +545,17 @@ internal fun QuickEntry(
                 }, label = { Text(if (draft.receipt == null) strings.choose("选小票", "Add Receipt") else strings.choose("移除小票", "Remove Receipt")) }, enabled = !busy)
             }
         }
-        if (showTags && mode != EditMode.RECURRING) {
-            EntryTags(book.tags, tags, draft.tagInput.value, { draft.tagInput.value = it }, { tags = it })
+        val tagsVisible = showTags && mode != EditMode.RECURRING
+        AnimatedVisibility(
+            visible = tagsVisible,
+            enter = entryDetailsEnter(motion), exit = entryDetailsExit(motion)
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                EntryTags(book.tags, tags, draft.tagInput.value, { if (tagsVisible) draft.tagInput.value = it },
+                    { if (tagsVisible) tags = it })
+            }
         }
-        if (!pinnedCalculator) calculator()
+        if (!pinnedCalculator) CalculatorGlassIsland(content = calculator)
     }
     if (datePicker) DateDialog(date, onDismiss = { datePicker = false }) { date = it; datePicker = false }
     categoryForm?.let { item ->
@@ -440,6 +566,144 @@ internal fun QuickEntry(
             updated.defaultAccountId?.let { accountId = it }
         }
     }
+}
+
+private data class EntrySubcategories(val parentId: Long, val type: EntryType, val children: List<Category>)
+
+@Composable
+private fun EntrySubcategoryPicker(
+    current: EntrySubcategories?, selected: Long?, onPick: (Category) -> Unit, onCreate: (EntrySubcategories) -> Unit
+) {
+    val strings = LocalAppStrings.current
+    val motion = LocalUiMotion.current
+    val tick = rememberTick()
+    // Retain labels during exit, with actions disabled as soon as their group is hidden.
+    var previous by remember { mutableStateOf(current) }
+    var previousChildren by remember { mutableStateOf(emptyList<Category>()) }
+    SideEffect {
+        if (current != null) {
+            previous = current
+            if (current.children.isNotEmpty()) previousChildren = current.children
+        }
+    }
+    AnimatedVisibility(visible = current != null, enter = entryDetailsEnter(motion), exit = entryDetailsExit(motion)) {
+        val group = current ?: previous
+        if (group != null) Row(
+            Modifier.horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically,
+        ) {
+            AnimatedVisibility(
+                visible = group.children.isNotEmpty(), enter = entryDetailsEnter(motion), exit = entryDetailsExit(motion)
+            ) {
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    group.children.ifEmpty { previousChildren }.forEach { child ->
+                        key(child.id) {
+                            EntryFilterChip(
+                                selected = child.id == selected,
+                                onClick = {
+                                    tick()
+                                    onPick(child)
+                                },
+                                enabled = current?.parentId == child.parentId,
+                                label = { Text(strings.categoryName(child)) }
+                            )
+                        }
+                    }
+                }
+            }
+            EntryAssistChip(onClick = {
+                tick()
+                onCreate(group)
+            }, enabled = current != null,
+                label = { Text(strings.choose("+ 子分类", "+ Subcategory")) })
+        }
+    }
+}
+
+@Composable
+private fun EntryFilterChip(selected: Boolean, onClick: () -> Unit, enabled: Boolean = true, label: @Composable () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    val interaction = remember { MutableInteractionSource() }
+    val press = entryChipPressOpacity(interaction)
+    FilterChip(
+        selected = selected, onClick = onClick, enabled = enabled, label = label, interactionSource = interaction,
+        colors = FilterChipDefaults.filterChipColors(
+            containerColor = colors.onSurface.copy(alpha = press),
+            selectedContainerColor = lerp(colors.secondaryContainer, colors.onSecondaryContainer, press),
+        ),
+    )
+}
+
+@Composable
+private fun EntryAssistChip(onClick: () -> Unit, enabled: Boolean = true, label: @Composable () -> Unit) {
+    val interaction = remember { MutableInteractionSource() }
+    val press = entryChipPressOpacity(interaction)
+    AssistChip(
+        onClick = onClick, enabled = enabled, label = label, interactionSource = interaction,
+        colors = AssistChipDefaults.assistChipColors(containerColor = MaterialTheme.colorScheme.onSurface.copy(alpha = press)),
+    )
+}
+
+@Composable
+private fun entryChipPressOpacity(interaction: MutableInteractionSource): Float {
+    val pressed by interaction.collectIsPressedAsState()
+    return animateFloatAsState(if (pressed) .08f else 0f, uiTween(LocalUiMotion.current, 150), label = "entry chip press").value
+}
+
+private fun entryDetailsEnter(motion: Boolean): EnterTransition = if (motion) {
+    expandVertically(uiTween(true), expandFrom = Alignment.Top) + fadeIn(uiTween(true))
+} else EnterTransition.None
+
+private fun entryDetailsExit(motion: Boolean): ExitTransition = if (motion) {
+    shrinkVertically(uiTween(true), shrinkTowards = Alignment.Top) + fadeOut(uiTween(true))
+} else ExitTransition.None
+
+@Composable
+private fun keypadPressColor(interaction: MutableInteractionSource, normal: Color, pressedTint: Color, blend: Float = .09f): Color {
+    val isPressed by interaction.collectIsPressedAsState()
+    val color by animateColorAsState(
+        if (isPressed) lerp(normal, pressedTint.copy(alpha = normal.alpha), blend) else normal,
+        uiTween(LocalUiMotion.current, 150), label = "keypad-press-color"
+    )
+    return color
+}
+
+@Composable
+private fun Modifier.backspacePress(
+    enabled: Boolean, interaction: MutableInteractionSource, erase: () -> Boolean
+): Modifier {
+    val eraseCurrent by rememberUpdatedState(erase)
+    if (!enabled) return this
+    return pointerInput(interaction) {
+        coroutineScope {
+            awaitEachGesture {
+                // Consume touch before Surface's tap handler. Surface still provides click semantics and focus/key handling.
+                val down = awaitFirstDown(pass = PointerEventPass.Initial)
+                down.consume()
+                val press = PressInteraction.Press(down.position)
+                interaction.tryEmit(press)
+                val repeating = launch(start = CoroutineStart.UNDISPATCHED) { repeatBackspace { eraseCurrent() } }
+                var released = false
+                try {
+                    // The Main pass of this same down is already consumed by this modifier.
+                    awaitPointerEvent(PointerEventPass.Main)
+                    waitForUpOrCancellation()?.let { up ->
+                        up.consume()
+                        released = true
+                    }
+                } finally {
+                    repeating.cancel()
+                    interaction.tryEmit(if (released) PressInteraction.Release(press) else PressInteraction.Cancel(press))
+                }
+            }
+        }
+    }
+}
+
+internal suspend fun repeatBackspace(erase: () -> Boolean) {
+    if (!erase()) return
+    delay(360)
+    while (erase()) delay(60)
 }
 
 @Composable
@@ -460,11 +724,17 @@ fun DateDialog(date: LocalDate, onDismiss: () -> Unit, earliestYear: Int? = null
             DatePickerDialog(
                 onDismissRequest = onDismiss,
                 confirmButton = {
-                    Button(onClick = {
+                    val interaction = remember { MutableInteractionSource() }
+                    Button(interactionSource = interaction, onClick = {
                         state.selectedDateMillis?.let { onSelect(Instant.ofEpochMilli(it).atOffset(ZoneOffset.UTC).toLocalDate()) }
-                    }) { Text(tr("确定", "OK")) }
+                    }) { Text(tr("确定", "OK"), Modifier.pressScale(interaction, .96f)) }
                 },
-                dismissButton = { OutlinedButton(onClick = onDismiss) { Text(tr("取消", "Cancel")) } }
+                dismissButton = {
+                    val interaction = remember { MutableInteractionSource() }
+                    OutlinedButton(onClick = onDismiss, interactionSource = interaction) {
+                        Text(tr("取消", "Cancel"), Modifier.pressScale(interaction, .96f))
+                    }
+                }
             ) {
                 // The dialog owns a separate Android view and provides its own context.
                 CompositionLocalProvider(LocalConfiguration provides localized, LocalContext provides context) {

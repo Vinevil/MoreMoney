@@ -4,6 +4,8 @@ import android.content.Context
 import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.ColorScheme
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.material3.LocalRippleConfiguration
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
@@ -17,11 +19,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
+import com.moremoney.app.ui.LocalUiMotion
+import com.moremoney.app.ui.ContentPressIndication
 
 /**
  * 有余记账 (MoreMoney) 6+1 主题枚举
@@ -118,6 +123,59 @@ fun heroColors(style: AppThemeStyle, scheme: ColorScheme): HeroColors = heroes[s
     HeroColors(main, main, main, .5f, Color.White, Color.White.copy(alpha = .13f))
 }
 val LocalHeroColors = staticCompositionLocalOf { heroes.getValue(AppThemeStyle.HYPER_GLASS) }
+
+@Immutable
+internal data class BudgetCapsuleColors(val container: Color, val text: Color, val rail: Color, val fill: Color)
+
+private val budgetWarnings = mapOf(
+    AppThemeStyle.HYPER_GLASS to Color(0xFF7DD3FC),
+    AppThemeStyle.TURBO_CORAL to Color(0xFFFCD34D),
+    AppThemeStyle.MONET_LAVENDER to Color(0xFFF9A8D4),
+    AppThemeStyle.RU_CELADON to Color(0xFF5EEAD4),
+    AppThemeStyle.OBSIDIAN_GOLD to Color(0xFFF59E0B),
+    AppThemeStyle.EINK_MONO to Color(0xFFCBD5E1),
+)
+
+private val budgetOverages = mapOf(
+    AppThemeStyle.HYPER_GLASS to Color(0xFFFF8E8E),
+    AppThemeStyle.TURBO_CORAL to Color(0xFFFF9494),
+    AppThemeStyle.MONET_LAVENDER to Color(0xFFFF8A8A),
+    AppThemeStyle.RU_CELADON to Color(0xFFFF8A8A),
+    AppThemeStyle.OBSIDIAN_GOLD to Color(0xFFF87171),
+    AppThemeStyle.EINK_MONO to Color(0xFFF87171),
+)
+
+internal fun budgetCapsuleColors(
+    theme: AppThemeStyle, hero: HeroColors, primary: Color, overMonth: Boolean, warning: Boolean,
+): BudgetCapsuleColors {
+    val container = if (overMonth) Color(0x6B7F1D1D).compositeOver(hero.heroSoft) else hero.heroSoft
+    fun readable(color: Color, minimum: Float): Boolean = listOf(hero.start, hero.middle, hero.end).all { backdrop ->
+        textContrast(color, container.compositeOver(backdrop)) >= minimum
+    }
+    val fill = when {
+        overMonth -> budgetOverages[theme] ?: Color(0xFFF87171).takeIf { readable(it, 3.2f) } ?: Color(0xFFFF8E8E)
+        warning -> budgetWarnings[theme] ?: run {
+            val base = lerp(primary, Color.White, .58f)
+            if (readable(base, 3.6f)) base else {
+                (1..20).asSequence().map { step -> lerp(base, Color.White, step / 20f) }
+                    .firstOrNull { readable(it, 3.6f) } ?: Color.White
+            }
+        }
+        else -> hero.heroText.copy(alpha = .92f)
+    }
+    return BudgetCapsuleColors(
+        container = container,
+        text = if (overMonth) Color(0xFFFFE4E6) else hero.heroText,
+        rail = hero.heroText.copy(alpha = .20f),
+        fill = fill,
+    )
+}
+
+private fun textContrast(first: Color, second: Color): Float {
+    val a = first.luminance() + .05f
+    val b = second.luminance() + .05f
+    return maxOf(a, b) / minOf(a, b)
+}
 
 @Immutable
 data class ThemePreview(val background: Color, val primary: Color)
@@ -381,18 +439,20 @@ fun MoreMoneyTheme(
         )
     }
 
-    val motion = themeStyle != AppThemeStyle.DYNAMIC_WALLPAPER && systemAllowsMotion(themeMotion)
+    val uiMotion = systemAllowsMotion(true)
+    val motion = uiMotion && themeMotion && themeStyle != AppThemeStyle.DYNAMIC_WALLPAPER
     val clock = remember(themeStyle, motion) { mutableFloatStateOf(0f) }
     val hero = remember(themeStyle, colorScheme) { heroColors(themeStyle, colorScheme) }
     val palette = remember(themeStyle, colorScheme) { themeCategoryPalette(themeStyle, colorScheme) }
-    CompositionLocalProvider(LocalFinanceColors provides financeColors, LocalDarkAppearance provides useDark,
+    CompositionLocalProvider(LocalUiMotion provides uiMotion, LocalFinanceColors provides financeColors, LocalDarkAppearance provides useDark,
         LocalThemeStyle provides themeStyle, LocalHeroColors provides hero, LocalCategoryPalette provides palette,
-        LocalThemeMotion provides motion, LocalThemeClock provides clock) {
+        LocalThemeMotion provides motion, LocalThemeClock provides clock, LocalRippleConfiguration provides null) {
         MaterialTheme(
             colorScheme = colorScheme,
-            typography = LedgerTypography,
-            content = content
-        )
+            typography = LedgerTypography
+        ) {
+            CompositionLocalProvider(LocalIndication provides ContentPressIndication, content = content)
+        }
     }
 }
 

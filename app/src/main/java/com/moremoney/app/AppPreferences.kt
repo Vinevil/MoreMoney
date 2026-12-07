@@ -35,7 +35,8 @@ data class AppSettings(
     val themeMotion: Boolean = true,
     val categoryColorMode: CategoryColorMode = CategoryColorMode.HARMONIZED,
     val lastAccount: Long? = null,
-    val showIconLabels: Boolean = true
+    val showIconLabels: Boolean = true,
+    val fabSeasonalCrown: Boolean = true,
 )
 
 @Singleton
@@ -59,7 +60,8 @@ class AppPreferences @Inject constructor(@ApplicationContext context: Context) {
             remindCredit = values[CREDIT] ?: false,
             trackAccounts = values.readAccountTracking(),
             lastAccount = values[LAST_ACCOUNT],
-            showIconLabels = values[SHOW_ICON_LABELS] ?: true
+            showIconLabels = values[SHOW_ICON_LABELS] ?: true,
+            fabSeasonalCrown = values.readFabSeasonalCrown(),
         )
     }
 
@@ -85,7 +87,10 @@ class AppPreferences @Inject constructor(@ApplicationContext context: Context) {
         val TRACK_ACCOUNTS = booleanPreferencesKey("track_accounts")
         val LAST_ACCOUNT = longPreferencesKey("last_account")
         val SHOW_ICON_LABELS = booleanPreferencesKey("show_icon_labels")
+        val FAB_SEASONAL_CROWN = booleanPreferencesKey("fab_seasonal_crown")
     }
 }
 
 internal fun Preferences.readAccountTracking(): Boolean = this[AppPreferences.TRACK_ACCOUNTS] ?: false
+
+internal fun Preferences.readFabSeasonalCrown(): Boolean = this[AppPreferences.FAB_SEASONAL_CROWN] ?: true

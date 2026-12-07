@@ -9,8 +9,12 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -28,9 +32,15 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -45,7 +55,6 @@ import com.moremoney.app.data.BookData
 import com.moremoney.app.data.Category
 import com.moremoney.app.data.Entry
 import com.moremoney.app.data.EntryType
-import com.moremoney.app.domain.Money
 import com.moremoney.app.domain.DayFigures
 import com.moremoney.app.domain.DailyBudgetResult
 import com.moremoney.app.domain.DailyBudgetState
@@ -64,10 +73,12 @@ import java.time.Duration
 import java.time.LocalDate
 import java.time.YearMonth
 import java.time.ZonedDateTime
+import kotlin.math.abs
 
 @Composable
 fun LedgerScreen(book: BookData, onAdd: () -> Unit, onEntry: (Entry) -> Unit, onBudget: (YearMonth) -> Unit, toggleHidden: () -> Unit) {
     val tracking = LocalTrackAccounts.current
+    val motion = LocalUiMotion.current
     var monthValue by rememberSaveable(book.ledger.id) { mutableStateOf(YearMonth.now().toString()) }
     var pickingMonth by rememberSaveable(book.ledger.id) { mutableStateOf(false) }
     var calendar by rememberSaveable { mutableStateOf(false) }
@@ -135,8 +146,8 @@ fun LedgerScreen(book: BookData, onAdd: () -> Unit, onEntry: (Entry) -> Unit, on
                 }
                 AnimatedVisibility(
                     visible = search,
-                    enter = expandVertically(spring(stiffness = Spring.StiffnessMediumLow)) + fadeIn(),
-                    exit = shrinkVertically() + fadeOut()
+                    enter = expandVertically(uiTween(motion)) + fadeIn(uiTween(motion)),
+                    exit = shrinkVertically(uiTween(motion)) + fadeOut(uiTween(motion))
                 ) {
                     InfoCard {
                         OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(), label = { Text(strings.choose("备注或 #标签", "Note or #tag")) }, singleLine = true)
@@ -153,7 +164,7 @@ fun LedgerScreen(book: BookData, onAdd: () -> Unit, onEntry: (Entry) -> Unit, on
                             OutlinedTextField(minimum, { minimum = it }, Modifier.weight(1f), label = { Text(strings.choose("最低金额", "Min. Amount")) }, singleLine = true, isError = amountFilter.invalidLow)
                             OutlinedTextField(maximum, { maximum = it }, Modifier.weight(1f), label = { Text(strings.choose("最高金额", "Max. Amount")) }, singleLine = true, isError = amountFilter.invalidHigh)
                         }
-                        if (hasActiveFilter) TextButton(onClick = {
+                        if (hasActiveFilter) SubtleTextButton(onClick = {
                             query = ""
                             selectedType = null
                             selectedCategory = null
@@ -166,27 +177,37 @@ fun LedgerScreen(book: BookData, onAdd: () -> Unit, onEntry: (Entry) -> Unit, on
             }
         }
         item { MonthlyCard(expense, income, budget?.limitCents, budgetSummary, { onBudget(month) }, toggleHidden) }
-        item {
-            Row(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                SegmentedChoices(calendar, listOf(false, true), { if (it) strings.choose("收支月历", "Calendar") else strings.choose("按日明细", "By Day") }, { calendar = it }, Modifier.weight(1f))
-                FilledTonalButton(onClick = onAdd, modifier = Modifier.heightIn(min = 48.dp), contentPadding = PaddingValues(horizontal = 12.dp)) {
-                    Text(strings.choose("+ 记一笔", "+ Add Entry"))
+        item(key = "ledger-display-mode") {
+            Column {
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    SegmentedChoices(calendar, listOf(false, true), { if (it) strings.choose("收支月历", "Calendar") else strings.choose("按日明细", "By Day") }, { calendar = it }, Modifier.weight(1f))
+                    SubtleTonalButton(onClick = onAdd, modifier = Modifier.heightIn(min = 48.dp), contentPadding = PaddingValues(horizontal = 12.dp)) {
+                        Text(strings.choose("+ 记一笔", "+ Add Entry"))
+                    }
+                }
+                AnimatedVisibility(
+                    visible = calendar,
+                    enter = expandVertically(uiTween(motion), expandFrom = Alignment.Top, clip = false) + fadeIn(uiTween(motion)),
+                    exit = shrinkVertically(uiTween(motion), shrinkTowards = Alignment.Top, clip = false) + fadeOut(uiTween(motion))
+                ) {
+                    Box(Modifier.padding(top = 12.dp)) {
+                        CalendarCard(month, monthEntries, today, selectedDay) { selectedDay = if (selectedDay == it) null else it }
+                    }
                 }
             }
-        }
-        if (calendar) item {
-            CalendarCard(month, monthEntries, selectedDay) { selectedDay = if (selectedDay == it) null else it }
         }
         if (shown.isEmpty()) item {
             JournalEmptyState(hasActiveFilter, calendar && selectedDay != null, monthEntries.isEmpty(), onAdd)
         }
         shown.forEach { (day, entries) ->
             item(key = day.toString()) {
-                SeasonalCardSurface {
+                SeasonalCardSurface(if (motion) Modifier.animateItem(
+                    fadeInSpec = uiTween(true), placementSpec = uiTween(true), fadeOutSpec = uiTween(true)
+                ) else Modifier) {
                     Row(
                         Modifier.fillMaxWidth().padding(horizontal = 15.dp, vertical = 11.dp),
                         horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically
@@ -197,15 +218,17 @@ fun LedgerScreen(book: BookData, onAdd: () -> Unit, onEntry: (Entry) -> Unit, on
                         )
                         val figures = entries.dayFigures()
                         val hidden = LocalHideMoney.current
+                        val currencySymbol = LocalCurrencySymbol.current
                         val finance = LocalFinanceColors.current
                         if (hidden) Muted("****") else FlowRow(
                             modifier = Modifier.widthIn(max = 200.dp),
                             horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)
                         ) {
-                            if (figures.income > 0) Text(strings.choose("收 +", "In +") + Money.format(figures.income), color = finance.income,
+                            if (figures.income > 0) Text(strings.choose("收 +", "In +") + moneyLabel(figures.income, currencySymbol), color = finance.income,
                                 style = MaterialTheme.typography.labelSmall)
                             if (figures.netExpense != 0L) Text(
-                                (if (figures.netExpense < 0) strings.choose("净退 +", "Net refund +") else strings.choose("支 −", "Out −")) + Money.format(figures.netExpense).removePrefix("-"),
+                                (if (figures.netExpense < 0) strings.choose("净退 +", "Net refund +") else strings.choose("支 −", "Out −")) +
+                                    moneyLabel(figures.netExpense, currencySymbol).removePrefix("−"),
                                 color = if (figures.netExpense < 0) finance.transfer else finance.expense,
                                 style = MaterialTheme.typography.labelSmall)
                         }
@@ -231,25 +254,30 @@ fun LedgerScreen(book: BookData, onAdd: () -> Unit, onEntry: (Entry) -> Unit, on
 @Composable
 private fun JournalSearchButton(open: Boolean, filtered: Boolean, onClick: () -> Unit) {
     val colors = MaterialTheme.colorScheme
+    val motion = LocalUiMotion.current
     val background by animateColorAsState(when {
         open -> colors.primary
         filtered -> colors.primaryContainer
         else -> colors.surface
-    }, tween(200), label = "Search background")
+    }, uiTween(motion), label = "Search background")
     val foreground by animateColorAsState(when {
         open -> colors.onPrimary
         filtered -> colors.onPrimaryContainer
         else -> colors.onSurface
-    }, tween(200), label = "Search icon color")
-    val scale by animateFloatAsState(if (open) 1.05f else 1f, spring(dampingRatio = Spring.DampingRatioMediumBouncy), label = "Search scale")
-    val rotation by animateFloatAsState(if (open) 90f else 0f, tween(200), label = "Search rotation")
+    }, uiTween(motion), label = "Search icon color")
+    val scale by animateFloatAsState(if (open && motion) 1.05f else 1f, uiTween(motion), label = "Search scale")
+    val rotation by animateFloatAsState(if (open && motion) 90f else 0f, uiTween(motion), label = "Search rotation")
+    val interactions = remember { MutableInteractionSource() }
     Box(contentAlignment = Alignment.Center) {
-        Surface(onClick = onClick, modifier = Modifier.size(48.dp).graphicsLayer { scaleX = scale; scaleY = scale },
+        Surface(onClick = onClick, interactionSource = interactions,
+            modifier = Modifier.size(48.dp).graphicsLayer { scaleX = scale; scaleY = scale }.pressScale(interactions, .96f),
             shape = CircleShape, color = background, contentColor = foreground,
             border = if (open) BorderStroke(1.5.dp, colors.primary.copy(alpha = .45f)) else cardBorder()) {
             Box(contentAlignment = Alignment.Center) {
                 AnimatedContent(open, transitionSpec = {
-                    (fadeIn(tween(160)) + scaleIn(initialScale = .8f)) togetherWith (fadeOut(tween(120)) + scaleOut(targetScale = .8f))
+                    if (motion) (fadeIn(uiTween(true)) + scaleIn(uiTween(true), initialScale = .9f)) togetherWith
+                        (fadeOut(uiTween(true)) + scaleOut(uiTween(true), targetScale = .9f))
+                    else EnterTransition.None togetherWith ExitTransition.None
                 }, label = "Search icon") { expanded ->
                     Icon(if (expanded) Icons.Rounded.Close else Icons.Outlined.Search,
                         if (expanded) tr("收起搜索", "Close Search") else if (filtered) tr("搜索账单，筛选已启用", "Search Entries, Filters Active")
@@ -287,7 +315,7 @@ private fun JournalEmptyState(searching: Boolean, viewingDay: Boolean, emptyMont
                 if (searching) strings.choose("可以换个关键词，或放宽筛选范围。", "Try a different keyword or broaden your filters.") else strings.choose("今天的一笔收入或支出，就是一个好开始。", "Add an income or expense entry to get started."),
                 style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant, textAlign = TextAlign.Center
             )
-            if (!searching) FilledTonalButton(onClick = onAdd, modifier = Modifier.heightIn(min = 48.dp)) {
+            if (!searching) SubtleTonalButton(onClick = onAdd, modifier = Modifier.heightIn(min = 48.dp)) {
                 Text(if (emptyMonth) strings.choose("+ 记下第一笔", "+ Add First Entry") else strings.choose("+ 记一笔", "+ Add Entry"))
             }
         }
@@ -323,6 +351,7 @@ private fun MonthlyCard(
     val finance = LocalFinanceColors.current
     val hidden = LocalHideMoney.current
     val balance = income - expense
+    val visibilityInteractions = remember { MutableInteractionSource() }
     Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(24.dp), color = hero.start,
         contentColor = hero.heroText, shadowElevation = 3.dp) {
         Box {
@@ -332,7 +361,9 @@ private fun MonthlyCard(
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(strings.choose("本月结余", "Monthly Balance"), style = MaterialTheme.typography.labelLarge, color = hero.heroText)
-                    Surface(onClick = toggleHidden, shape = CircleShape, color = hero.heroSoft, contentColor = hero.heroText) {
+                    Surface(onClick = toggleHidden, interactionSource = visibilityInteractions,
+                        modifier = Modifier.pressScale(visibilityInteractions, .96f),
+                        shape = CircleShape, color = hero.heroSoft, contentColor = hero.heroText) {
                         Text(if (hidden) strings.choose("显示金额", "Show Amounts") else strings.choose("••• 隐藏", "••• Hide"), Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
                             style = MaterialTheme.typography.labelMedium)
                     }
@@ -353,33 +384,18 @@ private fun MonthlyCard(
                     HeroMetric(strings.choose("本月收入", "Monthly Income"), income, finance.income, Modifier.weight(1f))
                 }
                 if (budget != null && budgetSummary != null) {
-                    val overBudget = !hidden && budgetSummary.state == DailyBudgetState.OVER_MONTHLY_BUDGET
-                    val overDaily = !hidden && budgetSummary.state == DailyBudgetState.OVER_DAILY_PACE
-                    Surface(onClick = onBudget, shape = RoundedCornerShape(12.dp), color = hero.heroSoft) {
-                        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 7.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                            val budgetColor = if (overBudget) Color(0xFFFFE4E6) else hero.heroText
-                            Row(
-                                Modifier.weight(1f).padding(end = 8.dp),
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                if (overDaily) Box(Modifier.size(6.dp).background(Color(0xFFFBBF24), CircleShape))
-                                Text(
-                                    if (hidden) strings.choose("预算", "Budget") else budgetSummary.label(strings),
-                                    color = budgetColor, style = MaterialTheme.typography.labelMedium,
-                                    maxLines = 1, overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                            MoneyText(budgetSummary.amountCents, color = budgetColor)
-                        }
-                    }
-                    if (!hidden) BudgetTrack(
-                        if (overBudget) 1f else ratio(expense, budget),
-                        accentOverride = if (overBudget) finance.budgetDanger else MaterialTheme.colorScheme.primary
+                    MonthlyBudgetCapsule(
+                        label = if (hidden) strings.choose("预算", "Budget") else budgetSummary.label(strings),
+                        cents = budgetSummary.amountCents,
+                        fraction = ratio(expense.coerceAtLeast(0L), budget),
+                        state = budgetSummary.state,
+                        onClick = onBudget,
                     )
                 } else {
-                    Surface(onClick = onBudget, shape = CircleShape, color = hero.heroSoft) {
+                    val budgetInteractions = remember { MutableInteractionSource() }
+                    Surface(onClick = onBudget, interactionSource = budgetInteractions,
+                        modifier = Modifier.pressScale(budgetInteractions, .97f),
+                        shape = CircleShape, color = hero.heroSoft) {
                         Text(strings.choose("设置月度预算", "Set Monthly Budget"), Modifier.padding(horizontal = 12.dp, vertical = 6.dp), color = hero.heroText,
                             style = MaterialTheme.typography.labelMedium)
                     }
@@ -414,7 +430,7 @@ private fun HeroMetric(label: String, signedCents: Long, marker: Color, modifier
                 Box(Modifier.size(7.dp).background(marker, CircleShape).border(0.6.dp, hero.heroText, CircleShape))
                 Text(label, color = hero.heroText, style = MaterialTheme.typography.labelMedium)
             }
-            MoneyText(signedCents, prefix = if (signedCents > 0) "+" else "", color = hero.heroText)
+            AnimatedMoney(signedCents, hero.heroText, MaterialTheme.typography.bodyLarge, showPositiveSign = true)
         }
     }
 }
@@ -424,30 +440,86 @@ fun EntryRow(book: BookData, entry: Entry, onEntry: (Entry) -> Unit) {
     val strings = LocalAppStrings.current
     val category = book.categories.firstOrNull { it.id == entry.categoryId }
     val colors = MaterialTheme.colorScheme
+    val motion = LocalUiMotion.current
+    val actionInteractions = remember { MutableInteractionSource() }
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    val threshold = with(LocalDensity.current) { 56.dp.toPx() }
+    val latestThreshold by rememberUpdatedState(threshold)
+    val tick = rememberTick()
+    val latestTick by rememberUpdatedState(tick)
     val latestEntry by rememberUpdatedState(entry)
     val openEntry by rememberUpdatedState(onEntry)
-    val swipe = rememberSwipeToDismissBoxState(confirmValueChange = {
-        if (it == SwipeToDismissBoxValue.EndToStart) openEntry(latestEntry)
-        false
-    })
+    val swipe = rememberSwipeToDismissBoxState(
+        confirmValueChange = {
+            if (it == SwipeToDismissBoxValue.EndToStart) openEntry(latestEntry)
+            false
+        },
+        positionalThreshold = { distance -> minOf(distance, latestThreshold) }
+    )
+    var rowWidth by remember { mutableIntStateOf(0) }
+    var pointerHeld by remember { mutableStateOf(false) }
+    val triggerDistance = minOf(rowWidth.toFloat(), threshold)
+    val crossed by remember(swipe, triggerDistance) {
+        derivedStateOf { swipeActionProgress(swipe.exposedDistance(), triggerDistance) >= 1f }
+    }
+    LaunchedEffect(swipe, triggerDistance) {
+        snapshotFlow { pointerHeld && crossed }.collect { armed ->
+            if (armed) latestTick()
+        }
+    }
+    LaunchedEffect(motion, pointerHeld) {
+        if (!motion && !pointerHeld && swipe.exposedDistance() > 0f) {
+            // Let the release choose its Material target before skipping the return motion.
+            withFrameNanos { }
+            if (!pointerHeld) swipe.snapTo(SwipeToDismissBoxValue.Settled)
+        }
+    }
     SwipeToDismissBox(
         state = swipe,
+        modifier = Modifier.onSizeChanged { rowWidth = it.width }.pointerInput(Unit) {
+            awaitEachGesture {
+                awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                pointerHeld = true
+                try {
+                    do {
+                        val event = awaitPointerEvent(PointerEventPass.Final)
+                    } while (event.changes.any { it.pressed })
+                } finally {
+                    pointerHeld = false
+                }
+            }
+        },
         enableDismissFromStartToEnd = false,
         backgroundContent = {
             Box(
                 Modifier.fillMaxSize().drawWithContent {
                     // Only paint the area exposed by the swipe so the card watermark
                     // stays visible through the resting transaction row.
-                    if (swipe.dismissDirection == SwipeToDismissBoxValue.Settled) return@drawWithContent
-                    val exposed = kotlin.math.abs(swipe.requireOffset()).coerceAtMost(size.width)
+                    val exposed = swipe.exposedDistance().coerceAtMost(size.width)
                     if (exposed > 0f) {
                         if (rtl) clipRect(right = exposed) { this@drawWithContent.drawContent() }
                         else clipRect(left = size.width - exposed) { this@drawWithContent.drawContent() }
                     }
-                }.background(colors.primaryContainer).padding(end = 16.dp).clearAndSetSemantics {},
+                }.background(if (crossed) colors.primary else colors.primaryContainer)
+                    .padding(end = 16.dp).clearAndSetSemantics {},
                 contentAlignment = Alignment.CenterEnd
-            ) { Text(strings.choose("账单操作", "Entry Actions"), color = colors.onPrimaryContainer) }
+            ) {
+                val foreground = if (crossed) colors.onPrimary else colors.onPrimaryContainer
+                Row(
+                    Modifier.graphicsLayer {
+                        alpha = if (motion) swipeActionProgress(swipe.exposedDistance(), triggerDistance) else 1f
+                    },
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Text(strings.choose("账单操作", "Entry Actions"), color = foreground, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Icon(Icons.Outlined.MoreHoriz, null, Modifier.size(22.dp).graphicsLayer {
+                        val scale = if (motion) .72f + .28f * swipeActionProgress(swipe.exposedDistance(), triggerDistance) else 1f
+                        scaleX = scale
+                        scaleY = scale
+                    }, tint = foreground)
+                }
+            }
         }
     ) {
         Row(
@@ -476,10 +548,22 @@ fun EntryRow(book: BookData, entry: Entry, onEntry: (Entry) -> Unit) {
             Column(Modifier.weight(1f), horizontalAlignment = Alignment.End) {
                 EntryAmount(entry, MaterialTheme.typography.bodyMedium)
             }
-            IconButton(onClick = { onEntry(entry) }) { Icon(Icons.Outlined.MoreHoriz, strings.choose("账单操作", "Entry Actions")) }
+            IconButton(
+                onClick = { onEntry(entry) },
+                interactionSource = actionInteractions,
+                modifier = Modifier.pressScale(actionInteractions, .94f),
+            ) {
+                Icon(Icons.Outlined.MoreHoriz, strings.choose("账单操作", "Entry Actions"))
+            }
         }
     }
 }
+
+private fun SwipeToDismissBoxState.exposedDistance(): Float =
+    if (dismissDirection == SwipeToDismissBoxValue.EndToStart) abs(requireOffset()) else 0f
+
+internal fun swipeActionProgress(exposed: Float, threshold: Float): Float =
+    if (exposed.isFinite() && threshold.isFinite() && threshold > 0f) (exposed / threshold).coerceIn(0f, 1f) else 0f
 
 @Composable
 fun EntrySummary(book: BookData, entry: Entry) {
@@ -532,8 +616,8 @@ private fun EntryAmount(entry: Entry, style: TextStyle) {
 }
 
 @Composable
-private fun SeasonalCardSurface(content: @Composable ColumnScope.() -> Unit) {
-    Box(Modifier.fillMaxWidth()) {
+private fun SeasonalCardSurface(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
+    Box(modifier.fillMaxWidth()) {
         Surface(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(20.dp),
@@ -552,13 +636,17 @@ private fun SeasonalCardSurface(content: @Composable ColumnScope.() -> Unit) {
 }
 
 @Composable
-private fun CalendarCard(month: YearMonth, entries: List<Entry>, selected: Int?, onSelect: (Int) -> Unit) {
+private fun CalendarCard(month: YearMonth, entries: List<Entry>, today: LocalDate, selected: Int?, onSelect: (Int) -> Unit) {
     val days = remember(entries) { entries.groupBy { it.date().dayOfMonth }.mapValues { it.value.dayFigures() } }
     val offset = month.atDay(1).dayOfWeek.value - 1
+    val todayDay = today.takeIf { YearMonth.from(it) == month }?.dayOfMonth
     val palette = MaterialTheme.colorScheme
     val finance = LocalFinanceColors.current
     val hide = LocalHideMoney.current
     val strings = LocalAppStrings.current
+    val motion = LocalUiMotion.current
+    val tick = rememberTick()
+    val todayDescription = strings.choose("今天", "Today")
     SeasonalCardSurface {
         Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 11.dp, bottom = 16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -580,27 +668,44 @@ private fun CalendarCard(month: YearMonth, entries: List<Entry>, selected: Int?,
                         if (day == null || day < 1) Spacer(Modifier.weight(1f))
                         else {
                             val figures = days[day] ?: DayFigures(0, 0)
+                            val selectedDay = selected == day
                             val tint = when {
-                                selected == day -> palette.primaryContainer
+                                selectedDay -> palette.primaryContainer
                                 hide -> palette.surface
                                 figures.income > 0 -> finance.income.copy(alpha = .09f)
                                 figures.netExpense < 0 -> finance.transfer.copy(alpha = .09f)
                                 figures.netExpense > 0 -> finance.expense.copy(alpha = .08f)
                                 else -> palette.surface
                             }
+                            val animatedTint by animateColorAsState(tint, uiTween(motion, 150), label = "Calendar day tint")
+                            val border by animateColorAsState(
+                                if (selectedDay) palette.primary else palette.outline.copy(alpha = .32f),
+                                uiTween(motion, 150), label = "Calendar day outline"
+                            )
                             val shape = RoundedCornerShape(8.dp)
+                            val interactions = remember { MutableInteractionSource() }
                             Column(
-                                Modifier.weight(1f).heightIn(min = 56.dp).clip(shape).background(tint)
-                                    .border(
-                                        if (selected == day) 1.dp else 0.5.dp,
-                                        if (selected == day) palette.primary else palette.outline.copy(alpha = 0.32f),
-                                        shape
-                                    )
-                                    .clickable { onSelect(day) }.padding(vertical = 4.dp),
+                                Modifier.weight(1f).heightIn(min = 56.dp)
+                                    .then(if (day == todayDay) Modifier.semantics { stateDescription = todayDescription } else Modifier)
+                                    .selectable(selected = selectedDay, role = Role.Button,
+                                        interactionSource = interactions, indication = null) {
+                                        tick()
+                                        onSelect(day)
+                                    }
+                                    .selectionPop(selectedDay, pulseScale = .96f)
+                                    .pressScale(interactions, .96f)
+                                    .clip(shape).background(if (hide) tint else animatedTint).border(1.dp, border, shape)
+                                    .padding(vertical = 4.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 verticalArrangement = Arrangement.Top
                             ) {
-                                Text(day.toString(), style = MaterialTheme.typography.labelMedium)
+                                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                                    Text(day.toString(), style = MaterialTheme.typography.labelMedium)
+                                    if (day == todayDay) Box(
+                                        Modifier.align(Alignment.TopEnd).padding(end = 4.dp, top = 2.dp)
+                                            .size(5.dp).background(palette.primary, CircleShape)
+                                    )
+                                }
                                 if (hide && day in days) Muted("****")
                                 if (!hide) {
                                     figures.calendarIncome(strings.english)?.let { CalendarAmount(it, finance.income) }

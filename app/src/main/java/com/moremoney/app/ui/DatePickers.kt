@@ -1,7 +1,17 @@
 package com.moremoney.app.ui
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -28,16 +38,24 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.hideFromAccessibility
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.LayoutDirection
 import com.moremoney.app.data.BookData
 import com.moremoney.app.data.Entry
 import java.time.LocalDate
@@ -62,15 +80,44 @@ internal fun moveAnchorToMonth(anchor: LocalDate, month: YearMonth): LocalDate =
 internal fun currentMonthSelection(today: LocalDate = LocalDate.now()): YearMonth = YearMonth.from(today)
 
 @Composable
-internal fun PeriodPickerButton(label: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+internal fun PeriodPickerButton(
+    label: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    periodStart: LocalDate? = null,
+    periodEnd: LocalDate? = null,
+) {
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val pressFill by animateColorAsState(
+        if (pressed) MaterialTheme.colorScheme.onSurface.copy(alpha = .08f) else Color.Transparent,
+        uiTween(LocalUiMotion.current, 150), label = "period press",
+    )
     Box(
-        modifier.heightIn(min = 48.dp).clip(CircleShape).clickable(role = Role.Button, onClick = onClick)
+        modifier.heightIn(min = 48.dp).clip(CircleShape).background(pressFill)
+            .clickable(interactionSource = interaction, indication = null, role = Role.Button, onClick = onClick)
             .padding(horizontal = 6.dp),
         contentAlignment = Alignment.Center
     ) {
-        Text("$label ▾", style = MaterialTheme.typography.labelLarge, textAlign = TextAlign.Center)
+        if (LocalUiMotion.current && periodStart != null) {
+            val target = PeriodLabel(periodStart, periodEnd ?: periodStart, label)
+            val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+            val distance = with(LocalDensity.current) { 14.dp.roundToPx() }
+            AnimatedContent(target, transitionSpec = {
+                val startOrder = targetState.start.compareTo(initialState.start)
+                val order = if (startOrder != 0) startOrder else targetState.end.compareTo(initialState.end)
+                val offset = motionDirection(order, rtl) * distance
+                (fadeIn(uiTween(true)) + slideInHorizontally(uiTween(true)) { offset }) togetherWith
+                    (fadeOut(uiTween(true)) + slideOutHorizontally(uiTween(true)) { -offset })
+            }, label = "period heading") { state ->
+                val accessibility = if (state == target) Modifier else Modifier.semantics { hideFromAccessibility() }
+                Text("${state.label} ▾", accessibility, style = MaterialTheme.typography.labelLarge, textAlign = TextAlign.Center)
+            }
+        } else Text("$label ▾", style = MaterialTheme.typography.labelLarge, textAlign = TextAlign.Center)
     }
 }
+
+private data class PeriodLabel(val start: LocalDate, val end: LocalDate, val label: String)
 
 @Composable
 internal fun MonthPickerBar(
@@ -79,15 +126,12 @@ internal fun MonthPickerBar(
     onOpen: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val tick = rememberTick()
     Surface(modifier, shape = CircleShape, color = MaterialTheme.colorScheme.surface, border = cardBorder()) {
         Row(Modifier.padding(horizontal = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = { onStep(month.minusMonths(1)) }) {
-                Icon(Icons.AutoMirrored.Outlined.KeyboardArrowLeft, tr("上个月", "Previous month"))
-            }
-            PeriodPickerButton(LocalAppStrings.current.month(month), onOpen, Modifier.weight(1f))
-            IconButton(onClick = { onStep(month.plusMonths(1)) }) {
-                Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, tr("下个月", "Next month"))
-            }
+            PickerArrow(Icons.AutoMirrored.Outlined.KeyboardArrowLeft, tr("上个月", "Previous month")) { tick(); onStep(month.minusMonths(1)) }
+            PeriodPickerButton(LocalAppStrings.current.month(month), onOpen, Modifier.weight(1f), periodStart = month.atDay(1))
+            PickerArrow(Icons.AutoMirrored.Outlined.KeyboardArrowRight, tr("下个月", "Next month")) { tick(); onStep(month.plusMonths(1)) }
         }
     }
 }
@@ -109,15 +153,15 @@ internal fun YearMonthPickerDialog(
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(
-                        onClick = { year-- },
+                    PickerArrow(
+                        Icons.AutoMirrored.Outlined.KeyboardArrowLeft, tr("上一年", "Previous year"),
                         enabled = year > years.first,
-                    ) { Icon(Icons.AutoMirrored.Outlined.KeyboardArrowLeft, tr("上一年", "Previous year")) }
+                    ) { year-- }
                     PeriodPickerButton(tr("$year 年", "$year"), { showYears = !showYears }, Modifier.weight(1f))
-                    IconButton(
-                        onClick = { year++ },
+                    PickerArrow(
+                        Icons.AutoMirrored.Outlined.KeyboardArrowRight, tr("下一年", "Next year"),
                         enabled = year < years.last,
-                    ) { Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, tr("下一年", "Next year")) }
+                    ) { year++ }
                 }
                 if (showYears) {
                     YearGrid(years, year, today.year) { chosenYear ->
@@ -145,11 +189,15 @@ internal fun YearMonthPickerDialog(
         },
         // Material's dialog button row places dismiss before confirm.
         dismissButton = {
-            TextButton(onClick = { onSelect(today) }, enabled = selectedMonth != today || year != today.year) {
-                Text(tr("回到本月", "This Month"))
+            val interaction = remember { MutableInteractionSource() }
+            TextButton(
+                onClick = { onSelect(today) }, enabled = selectedMonth != today || year != today.year,
+                interactionSource = interaction,
+            ) {
+                Text(tr("回到本月", "This Month"), Modifier.pressScale(interaction, .96f))
             }
         },
-        confirmButton = { OutlinedButton(onClick = onDismiss) { Text(tr("取消", "Cancel")) } },
+        confirmButton = { PickerCancelButton(onDismiss) },
     )
 }
 
@@ -165,7 +213,7 @@ internal fun YearPickerDialog(
         onDismissRequest = onDismiss,
         title = { Text(tr("选择年份", "Select year")) },
         text = { YearGrid(pickerYearRange(selectedYear, currentYear, earliestEntryYear), selectedYear, currentYear, onSelect) },
-        confirmButton = { OutlinedButton(onClick = onDismiss) { Text(tr("取消", "Cancel")) } },
+        confirmButton = { PickerCancelButton(onDismiss) },
     )
 }
 
@@ -195,12 +243,20 @@ private fun PickerCell(
     modifier: Modifier = Modifier,
 ) {
     val colors = MaterialTheme.colorScheme
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val normal = if (selected) colors.primary else colors.surfaceVariant
+    val contentColor = if (selected) colors.onPrimary else colors.onSurfaceVariant
+    val cellColor by animateColorAsState(
+        if (pressed) lerp(normal, contentColor, .10f) else normal,
+        uiTween(LocalUiMotion.current, 150), label = "picker cell press",
+    )
     Surface(
         modifier.heightIn(min = 48.dp).semantics { this.selected = selected }
-            .clip(CircleShape).clickable(role = Role.Button, onClick = onClick),
+            .clip(CircleShape).clickable(interactionSource = interaction, indication = null, role = Role.Button, onClick = onClick),
         shape = CircleShape,
-        color = if (selected) colors.primary else colors.surfaceVariant,
-        contentColor = if (selected) colors.onPrimary else colors.onSurfaceVariant,
+        color = cellColor,
+        contentColor = contentColor,
         border = if (isCurrent && !selected) BorderStroke(1.dp, colors.primary) else null,
     ) {
         Box(contentAlignment = Alignment.Center) {
@@ -209,5 +265,21 @@ private fun PickerCell(
                 Surface(Modifier.align(Alignment.BottomCenter).padding(bottom = 5.dp).size(3.dp), CircleShape, color = colors.onPrimary) {}
             }
         }
+    }
+}
+
+@Composable
+private fun PickerArrow(icon: ImageVector, description: String, enabled: Boolean = true, onClick: () -> Unit) {
+    val interaction = remember { MutableInteractionSource() }
+    IconButton(onClick = onClick, enabled = enabled, interactionSource = interaction) {
+        Icon(icon, description, Modifier.pressScale(interaction, .91f))
+    }
+}
+
+@Composable
+private fun PickerCancelButton(onDismiss: () -> Unit) {
+    val interaction = remember { MutableInteractionSource() }
+    OutlinedButton(onClick = onDismiss, interactionSource = interaction) {
+        Text(tr("取消", "Cancel"), Modifier.pressScale(interaction, .96f))
     }
 }
