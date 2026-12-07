@@ -12,6 +12,10 @@
     <string name="platform_widget_private">Amounts hidden</string>
     <string name="platform_widget_today">Today: %1$d</string>
     <string name="platform_widget_budget">Available today</string>
+    <string name="platform_widget_budget_from_tomorrow">From tomorrow</string>
+    <string name="platform_widget_budget_over_daily">Over pace · Tmr</string>
+    <string name="platform_widget_budget_month_left">Month left</string>
+    <string name="platform_widget_budget_over_month">Over budget</string>
     <string name="platform_widget_budget_empty">No budget set</string>
     <string name="platform_widget_recent">Recent entries</string>
     <string name="platform_widget_recent_empty">No entries</string>

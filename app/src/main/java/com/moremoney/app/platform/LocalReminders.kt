@@ -184,24 +184,33 @@ class LocalReminderReceiver : BroadcastReceiver() {
         val appContext = context.applicationContext
         CoroutineScope(Dispatchers.IO).launch {
             try {
-                if (intent.action == Intent.ACTION_LOCALE_CHANGED) {
-                    val dependencies = appContext.platformLanguageDependencies()
-                    LocalReminders.refreshChannelLanguage(appContext, readPlatformLanguage(appContext))
-                    try {
-                        PlatformWidgets.refreshFrom(appContext, dependencies.repository(), dependencies.preferences())
-                    } catch (cancelled: CancellationException) {
-                        throw cancelled
-                    } catch (_: RuntimeException) {
-                        // The launcher may be unavailable during a system locale change.
+                when (intent.action) {
+                    Intent.ACTION_LOCALE_CHANGED -> {
+                        LocalReminders.refreshChannelLanguage(appContext, readPlatformLanguage(appContext))
+                        refreshWidgets(appContext)
                     }
-                } else {
-                    LocalReminders.handle(appContext, intent)
+                    Intent.ACTION_TIME_CHANGED, Intent.ACTION_TIMEZONE_CHANGED, Intent.ACTION_MY_PACKAGE_REPLACED -> {
+                        LocalReminders.handle(appContext, intent)
+                        refreshWidgets(appContext)
+                    }
+                    else -> LocalReminders.handle(appContext, intent)
                 }
             } catch (_: IOException) {
                 // The preference file may be temporarily unavailable after an early system broadcast.
             } finally {
                 pending.finish()
             }
+        }
+    }
+
+    private suspend fun refreshWidgets(context: Context) {
+        try {
+            val dependencies = context.platformLanguageDependencies()
+            PlatformWidgets.refreshFrom(context, dependencies.repository(), dependencies.preferences())
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: RuntimeException) {
+            // The launcher may be unavailable while applying a system change.
         }
     }
 }

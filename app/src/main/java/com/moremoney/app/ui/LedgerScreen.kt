@@ -25,6 +25,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.Role
@@ -37,12 +38,18 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import com.moremoney.app.data.BookData
 import com.moremoney.app.data.Category
 import com.moremoney.app.data.Entry
 import com.moremoney.app.data.EntryType
 import com.moremoney.app.domain.Money
 import com.moremoney.app.domain.DayFigures
+import com.moremoney.app.domain.DailyBudgetResult
+import com.moremoney.app.domain.DailyBudgetState
+import com.moremoney.app.domain.LedgerMath
 import com.moremoney.app.domain.dayFigures
 import com.moremoney.app.domain.EntryAmountFilter
 import com.moremoney.app.ui.theme.CardRimOverlay
@@ -52,11 +59,14 @@ import com.moremoney.app.ui.theme.ThemeBadge
 import com.moremoney.app.ui.theme.LocalHeroColors
 import com.moremoney.app.ui.theme.LocalFinanceColors
 import com.moremoney.app.ui.theme.LocalDarkAppearance
+import kotlinx.coroutines.delay
+import java.time.Duration
 import java.time.LocalDate
 import java.time.YearMonth
+import java.time.ZonedDateTime
 
 @Composable
-fun LedgerScreen(book: BookData, onAdd: () -> Unit, onEntry: (Entry) -> Unit, onBudget: () -> Unit, toggleHidden: () -> Unit) {
+fun LedgerScreen(book: BookData, onAdd: () -> Unit, onEntry: (Entry) -> Unit, onBudget: (YearMonth) -> Unit, toggleHidden: () -> Unit) {
     val tracking = LocalTrackAccounts.current
     var monthValue by rememberSaveable(book.ledger.id) { mutableStateOf(YearMonth.now().toString()) }
     var pickingMonth by rememberSaveable(book.ledger.id) { mutableStateOf(false) }
@@ -93,6 +103,22 @@ fun LedgerScreen(book: BookData, onAdd: () -> Unit, onEntry: (Entry) -> Unit, on
     val expense = monthEntries.sumOf(Entry::expenseImpact)
     val income = monthEntries.sumOf(Entry::incomeImpact)
     val budget = book.budgets.firstOrNull { it.yearMonth == monthValue && it.categoryId == null }
+    val today = rememberLedgerToday()
+    val budgetSummary = remember(budget, monthEntries, month, today, expense) {
+        budget?.let {
+            var beforeToday = 0L
+            var onToday = 0L
+            val days = if (month == YearMonth.from(today)) {
+                monthEntries.forEach { entry ->
+                    val date = entry.date()
+                    if (date < today) beforeToday += entry.expenseImpact()
+                    if (date == today) onToday += entry.expenseImpact()
+                }
+                today.lengthOfMonth() - today.dayOfMonth + 1
+            } else null
+            LedgerMath.dailyBudget(it.limitCents, beforeToday, onToday, expense, days)
+        }
+    }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -137,7 +163,7 @@ fun LedgerScreen(book: BookData, onAdd: () -> Unit, onEntry: (Entry) -> Unit, on
                 }
             }
         }
-        item { MonthlyCard(month, expense, income, budget?.limitCents, onBudget, toggleHidden) }
+        item { MonthlyCard(expense, income, budget?.limitCents, budgetSummary, { onBudget(month) }, toggleHidden) }
         item {
             Row(
                 Modifier.fillMaxWidth(),
@@ -267,14 +293,33 @@ private fun JournalEmptyState(searching: Boolean, viewingDay: Boolean, emptyMont
 }
 
 @Composable
-private fun MonthlyCard(month: YearMonth, expense: Long, income: Long, budget: Long?, onBudget: () -> Unit, toggleHidden: () -> Unit) {
+private fun rememberLedgerToday(): LocalDate {
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    return produceState(LocalDate.now(), lifecycle) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (true) {
+                val now = ZonedDateTime.now()
+                value = now.toLocalDate()
+                val midnight = value.plusDays(1).atStartOfDay(now.zone)
+                delay(Duration.between(now, midnight).toMillis().coerceAtLeast(1))
+            }
+        }
+    }.value
+}
+
+@Composable
+private fun MonthlyCard(
+    expense: Long,
+    income: Long,
+    budget: Long?,
+    budgetSummary: DailyBudgetResult?,
+    onBudget: () -> Unit,
+    toggleHidden: () -> Unit
+) {
     val strings = LocalAppStrings.current
     val hero = LocalHeroColors.current
     val finance = LocalFinanceColors.current
     val hidden = LocalHideMoney.current
-    val today = LocalDate.now()
-    val remainingDays = if (month == YearMonth.from(today)) month.lengthOfMonth() - today.dayOfMonth + 1 else 0
-    val allowance = budget?.let { (it - expense).coerceIn(0, it) }?.takeIf { remainingDays > 0 }?.div(remainingDays)
     val balance = income - expense
     Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(24.dp), color = hero.start,
         contentColor = hero.heroText, shadowElevation = 3.dp) {
@@ -299,32 +344,38 @@ private fun MonthlyCard(month: YearMonth, expense: Long, income: Long, budget: L
                         }
                     }
                 }
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Box(Modifier.weight(1f, fill = false)) {
-                        AnimatedMoney(balance, hero.heroText, MaterialTheme.typography.displaySmall, showPositiveSign = true)
-                    }
-                    if (!hidden && balance < 0) Surface(shape = CircleShape, color = finance.expenseContainer) {
-                        Text(tr("超支", "Deficit"), Modifier.padding(horizontal = 8.dp, vertical = 3.dp), color = finance.expense,
-                            style = MaterialTheme.typography.labelMedium)
-                    }
-                }
+                AnimatedMoney(balance, hero.heroText, MaterialTheme.typography.displaySmall, showPositiveSign = true)
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
                     HeroMetric(if (!hidden && expense < 0) strings.choose("本月净退回", "Monthly Net Refund") else strings.choose("本月支出", "Monthly Expenses"), -expense,
-                        if (expense < 0) finance.transfer else finance.expense, Modifier.weight(1f))
+                        if (!hidden && expense < 0) finance.transfer else finance.expense, Modifier.weight(1f))
                     HeroMetric(strings.choose("本月收入", "Monthly Income"), income, finance.income, Modifier.weight(1f))
                 }
-                if (budget != null) {
+                if (budget != null && budgetSummary != null) {
+                    val overBudget = !hidden && budgetSummary.state == DailyBudgetState.OVER_MONTHLY_BUDGET
+                    val overDaily = !hidden && budgetSummary.state == DailyBudgetState.OVER_DAILY_PACE
                     Surface(onClick = onBudget, shape = RoundedCornerShape(12.dp), color = hero.heroSoft) {
                         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 7.dp),
                             horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                            val overBudget = !hidden && expense > budget
-                            val budgetColor = if (overBudget) finance.expenseContainer else hero.heroText
-                            Text(if (overBudget) tr("超支", "Over Budget") else if (allowance == null) strings.choose("预算剩余", "Budget Left") else strings.choose("今日还可花", "Available Today"), color = budgetColor,
-                                style = MaterialTheme.typography.labelMedium)
-                            MoneyText(if (overBudget) expense - budget else allowance ?: budget - expense, color = budgetColor)
+                            val budgetColor = if (overBudget) Color(0xFFFFE4E6) else hero.heroText
+                            Row(
+                                Modifier.weight(1f).padding(end = 8.dp),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                if (overDaily) Box(Modifier.size(6.dp).background(Color(0xFFFBBF24), CircleShape))
+                                Text(
+                                    if (hidden) strings.choose("预算", "Budget") else budgetSummary.label(strings),
+                                    color = budgetColor, style = MaterialTheme.typography.labelMedium,
+                                    maxLines = 1, overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            MoneyText(budgetSummary.amountCents, color = budgetColor)
                         }
                     }
-                    if (!hidden) BudgetTrack(ratio(expense, budget))
+                    if (!hidden) BudgetTrack(
+                        if (overBudget) 1f else ratio(expense, budget),
+                        accentOverride = if (overBudget) finance.budgetDanger else MaterialTheme.colorScheme.primary
+                    )
                 } else {
                     Surface(onClick = onBudget, shape = CircleShape, color = hero.heroSoft) {
                         Text(strings.choose("设置月度预算", "Set Monthly Budget"), Modifier.padding(horizontal = 12.dp, vertical = 6.dp), color = hero.heroText,
@@ -336,8 +387,24 @@ private fun MonthlyCard(month: YearMonth, expense: Long, income: Long, budget: L
     }
 }
 
+private fun DailyBudgetResult.label(strings: AppStrings): String = when (state) {
+    DailyBudgetState.OVER_MONTHLY_BUDGET -> strings.choose("本月已超预算", "Over Monthly Budget")
+    DailyBudgetState.MONTH_LEFT -> strings.choose("预算剩余", "Budget Left")
+    DailyBudgetState.AVAILABLE_TODAY -> strings.choose("今日还可花", "Available Today")
+    DailyBudgetState.PACE_MET -> if (monthEndsToday) {
+        strings.choose("今日额度已满 · 本月剩余", "Today's Pace Met · Month Left")
+    } else {
+        strings.choose("今日额度已满 · 明日起日均", "Today's Pace Met · From Tmr")
+    }
+    DailyBudgetState.OVER_DAILY_PACE -> if (monthEndsToday) {
+        strings.choose("今日已超日预算 · 本月剩余", "Over Daily Pace · Month Left")
+    } else {
+        strings.choose("今日已超日预算 · 明日起日均", "Over Daily Pace · From Tmr")
+    }
+}
+
 @Composable
-private fun HeroMetric(label: String, signedCents: Long, marker: androidx.compose.ui.graphics.Color, modifier: Modifier) {
+private fun HeroMetric(label: String, signedCents: Long, marker: Color, modifier: Modifier) {
     val hero = LocalHeroColors.current
     Surface(modifier, shape = RoundedCornerShape(14.dp), color = hero.heroSoft) {
         Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {

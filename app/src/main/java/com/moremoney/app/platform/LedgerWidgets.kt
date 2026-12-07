@@ -1,5 +1,7 @@
 package com.moremoney.app.platform
 
+import android.appwidget.AppWidgetManager
+import android.content.ComponentName
 import android.content.Context
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -20,12 +22,12 @@ import androidx.glance.GlanceModifier
 import androidx.glance.ImageProvider
 import androidx.glance.action.clickable
 import androidx.glance.appwidget.GlanceAppWidget
+import androidx.glance.appwidget.GlanceAppWidgetManager
 import androidx.glance.appwidget.GlanceAppWidgetReceiver
 import androidx.glance.appwidget.action.actionStartActivity
 import androidx.glance.appwidget.appWidgetBackground
 import androidx.glance.appwidget.cornerRadius
 import androidx.glance.appwidget.provideContent
-import androidx.glance.appwidget.updateAll
 import androidx.glance.background
 import androidx.glance.layout.Alignment
 import androidx.glance.layout.Column
@@ -49,6 +51,8 @@ import com.moremoney.app.data.BookData
 import com.moremoney.app.data.Entry
 import com.moremoney.app.data.EntryType
 import com.moremoney.app.data.LedgerRepository
+import com.moremoney.app.domain.DailyBudgetResult
+import com.moremoney.app.domain.DailyBudgetState
 import com.moremoney.app.domain.LedgerMath
 import com.moremoney.app.ui.AppStrings
 import com.moremoney.app.ui.resolveLanguage
@@ -68,10 +72,10 @@ import kotlinx.coroutines.sync.withLock
 
 data class WidgetEntry(val label: String, val signedCents: Long, val type: EntryType)
 
-data class WidgetSnapshot(
+internal data class WidgetSnapshot(
     val suppressFinancialData: Boolean = true,
     val todayEntryCount: Int = 0,
-    val remainingTodayCents: Long? = null,
+    val budget: DailyBudgetResult? = null,
     val recent: List<WidgetEntry> = emptyList(),
     val redAsIncome: Boolean = false,
 )
@@ -82,6 +86,8 @@ object PlatformWidgets {
     private val date = longPreferencesKey("snapshot_day")
     private val count = intPreferencesKey("today_entry_count")
     private val remaining = longPreferencesKey("today_budget_cents")
+    private val budgetState = stringPreferencesKey("budget_state")
+    private val budgetMonthEndsToday = booleanPreferencesKey("budget_month_ends_today")
     private val labels = (1..3).map { stringPreferencesKey("entry_label_$it") }
     private val amounts = (1..3).map { longPreferencesKey("entry_amount_$it") }
     private val types = (1..3).map { stringPreferencesKey("entry_type_$it") }
@@ -92,8 +98,10 @@ object PlatformWidgets {
 
     suspend fun refreshFrom(context: Context, repository: LedgerRepository, preferences: AppPreferences) {
         refreshLock.withLock {
+            val zone = ZoneId.systemDefault()
+            val today = LocalDate.now(zone)
             if (preferences.settings.first().hidesWidgetFigures()) {
-                refresh(context, WidgetSnapshot())
+                refresh(context, WidgetSnapshot(), today)
                 return@withLock
             }
             val book = repository.books.first().firstOrNull {
@@ -101,26 +109,42 @@ object PlatformWidgets {
             }
             val settings = preferences.settings.first()
             if (book == null || settings.hidesWidgetFigures()) {
-                refresh(context, WidgetSnapshot())
+                refresh(context, WidgetSnapshot(), today)
             } else {
                 val strings = AppStrings(resolveLanguage(settings.language, context.resources.configuration.locales[0]))
-                refresh(context, book.widgetSnapshot(settings.trackAccounts, settings.redAsIncome, strings))
+                refresh(context, book.widgetSnapshot(settings.trackAccounts, settings.redAsIncome, strings, zone, today), today)
             }
         }
     }
 
     private fun AppSettings.hidesWidgetFigures(): Boolean = !onboarded || !widgetFigures || hidden || locked
 
-    internal fun BookData.widgetSnapshot(trackAccounts: Boolean, redAsIncome: Boolean, strings: AppStrings): WidgetSnapshot {
-        val zone = ZoneId.systemDefault()
-        val today = LocalDate.now(zone)
+    internal fun BookData.widgetSnapshot(
+        trackAccounts: Boolean,
+        redAsIncome: Boolean,
+        strings: AppStrings,
+        zone: ZoneId = ZoneId.systemDefault(),
+        today: LocalDate = LocalDate.now(zone)
+    ): WidgetSnapshot {
         val thisMonth = YearMonth.from(today)
         val journal = entries.filter { it.visibleInJournal(trackAccounts) }
         val dates = journal.associateWith { Instant.ofEpochMilli(it.occurredAt).atZone(zone).toLocalDate() }
         val monthBudget = budgets.firstOrNull { it.categoryId == null && it.yearMonth == thisMonth.toString() }
-        val allowance = monthBudget?.let { budget ->
-            val monthExpense = journal.filter { YearMonth.from(dates.getValue(it)) == thisMonth }.sumOf { it.netExpenseCents }
-            LedgerMath.dailyAllowance(budget.limitCents, monthExpense, today.lengthOfMonth() - today.dayOfMonth + 1)
+        val dailyBudget = monthBudget?.let { budget ->
+            var beforeToday = 0L
+            var onToday = 0L
+            var monthExpense = 0L
+            for ((entry, date) in dates) {
+                if (YearMonth.from(date) != thisMonth) continue
+                val expense = entry.netExpenseCents
+                monthExpense += expense
+                if (date.isBefore(today)) beforeToday += expense
+                else if (date == today) onToday += expense
+            }
+            LedgerMath.dailyBudget(
+                budget.limitCents, beforeToday, onToday, monthExpense,
+                today.lengthOfMonth() - today.dayOfMonth + 1
+            )
         }
         val recent = journal.sortedWith(compareByDescending<Entry> { it.occurredAt }.thenByDescending { it.id })
             .take(3).map { entry ->
@@ -131,20 +155,24 @@ object PlatformWidgets {
         return WidgetSnapshot(
             suppressFinancialData = false,
             todayEntryCount = dates.values.count { it == today },
-            remainingTodayCents = allowance,
+            budget = dailyBudget,
             recent = recent,
             redAsIncome = redAsIncome,
         )
     }
 
-    private suspend fun refresh(context: Context, snapshot: WidgetSnapshot) {
+    private suspend fun refresh(context: Context, snapshot: WidgetSnapshot, day: LocalDate) {
         context.widgetDataStore.edit { prefs ->
             prefs.clear()
             if (!snapshot.suppressFinancialData) {
-                prefs[date] = LocalDate.now().toEpochDay()
+                prefs[date] = day.toEpochDay()
                 prefs[count] = snapshot.todayEntryCount
                 prefs[redAsIncomeKey] = snapshot.redAsIncome
-                snapshot.remainingTodayCents?.let { prefs[remaining] = it }
+                snapshot.budget?.let { budget ->
+                    prefs[remaining] = budget.amountCents
+                    prefs[budgetState] = budget.state.name
+                    prefs[budgetMonthEndsToday] = budget.monthEndsToday
+                }
                 snapshot.recent.take(labels.size).forEachIndexed { index, entry ->
                     prefs[labels[index]] = entry.label.take(24)
                     prefs[amounts[index]] = entry.signedCents
@@ -156,8 +184,24 @@ object PlatformWidgets {
     }
 
     private suspend fun invalidate(context: Context) {
-        compact.updateAll(context)
-        wide.updateAll(context)
+        val manager = AppWidgetManager.getInstance(context)
+        val glanceManager = GlanceAppWidgetManager(context)
+        // R8 can merge the Glance implementation classes. Android keeps the receiver identities distinct.
+        val providers = listOf(
+            CompactLedgerWidgetReceiver::class.java to compact,
+            WideLedgerWidgetReceiver::class.java to wide,
+        )
+        for ((receiver, widget) in providers) {
+            for (id in manager.getAppWidgetIds(ComponentName(context, receiver))) {
+                val glanceId = try {
+                    glanceManager.getGlanceIdBy(id)
+                } catch (_: IllegalArgumentException) {
+                    // The launcher removed this instance during the refresh.
+                    continue
+                }
+                widget.update(context, glanceId)
+            }
+        }
     }
 
     internal fun observe(context: Context) = context.widgetDataStore.data
@@ -168,7 +212,9 @@ object PlatformWidgets {
             WidgetSnapshot(
                 suppressFinancialData = false,
                 todayEntryCount = if (current) prefs[count] ?: 0 else 0,
-                remainingTodayCents = if (current) prefs[remaining] else null,
+                budget = readWidgetBudget(
+                    prefs[remaining], prefs[budgetState], prefs[budgetMonthEndsToday] ?: false, current
+                ),
                 redAsIncome = prefs[redAsIncomeKey] ?: false,
                 recent = labels.indices.mapNotNull { index ->
                     val label = prefs[labels[index]] ?: return@mapNotNull null
@@ -237,10 +283,25 @@ private fun LedgerWidgetContent(context: Context, snapshot: WidgetSnapshot, wide
                 snapshot.suppressFinancialData ->
                     Text(context.getString(R.string.platform_widget_private), style = bodyStyle, maxLines = 1)
                 wide -> {
-                    Text(context.getString(R.string.platform_widget_budget), style = bodyStyle, maxLines = 1)
-                    val budget = snapshot.remainingTodayCents?.let(::yuan)
+                    val overMonth = snapshot.budget?.state == DailyBudgetState.OVER_MONTHLY_BUDGET
+                    val overDay = snapshot.budget?.state == DailyBudgetState.OVER_DAILY_PACE
+                    val labelStyle = if (overMonth) bodyStyle.copy(color = ColorProvider(R.color.widget_red)) else bodyStyle
+                    Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        if (overDay) {
+                            Text("●", style = TextStyle(color = ColorProvider(R.color.widget_budget_amber), fontSize = 8.sp))
+                            Spacer(GlanceModifier.width(4.dp))
+                        }
+                        Text(
+                            context.getString(widgetBudgetTitle(snapshot.budget)),
+                            modifier = GlanceModifier.defaultWeight(),
+                            style = labelStyle,
+                            maxLines = 1
+                        )
+                    }
+                    val budget = snapshot.budget?.amountCents?.let(::yuan)
                         ?: context.getString(R.string.platform_widget_budget_empty)
-                    Text(budget, style = amountStyle, maxLines = 1)
+                    val budgetStyle = if (overMonth) amountStyle.copy(color = ColorProvider(R.color.widget_red)) else amountStyle
+                    Text(budget, style = budgetStyle, maxLines = 1)
                 }
                 else ->
                     Text(
@@ -289,6 +350,26 @@ private fun LedgerWidgetContent(context: Context, snapshot: WidgetSnapshot, wide
             }
         }
     }
+}
+
+internal fun readWidgetBudget(
+    amountCents: Long?, stateName: String?, monthEndsToday: Boolean, snapshotIsCurrent: Boolean
+): DailyBudgetResult? {
+    if (!snapshotIsCurrent || amountCents == null || amountCents < 0L) return null
+    // Older widget snapshots stored only the amount for the current day.
+    val state = if (stateName == null) DailyBudgetState.AVAILABLE_TODAY
+        else DailyBudgetState.entries.firstOrNull { it.name == stateName } ?: return null
+    return DailyBudgetResult(state, amountCents, monthEndsToday)
+}
+
+internal fun widgetBudgetTitle(budget: DailyBudgetResult?): Int = when (budget?.state) {
+    DailyBudgetState.OVER_MONTHLY_BUDGET -> R.string.platform_widget_budget_over_month
+    DailyBudgetState.PACE_MET -> if (budget.monthEndsToday) R.string.platform_widget_budget_month_left
+        else R.string.platform_widget_budget_from_tomorrow
+    DailyBudgetState.OVER_DAILY_PACE -> if (budget.monthEndsToday) R.string.platform_widget_budget_month_left
+        else R.string.platform_widget_budget_over_daily
+    DailyBudgetState.MONTH_LEFT -> R.string.platform_widget_budget_month_left
+    else -> R.string.platform_widget_budget
 }
 
 internal fun WidgetEntry.amountLabel(): String = (if (type in setOf(EntryType.INCOME, EntryType.REFUND, EntryType.ADJUSTMENT) &&

@@ -2,13 +2,13 @@
   <img src="docs/screenshots/moremoney-cover.webp" width="880" alt="有余记账 MoreMoney，Android 离线记账。封面展示原版 MM 应用图标、冬日初雪账本和宋韵听雨月历。">
 </h1>
 
+<h2 align="center">
+  <a href="https://github.com/Vinevil/MoreMoney/releases/download/v0.5.1/MoreMoney-0.6.0-install.apk">↓ 下载 APK · v0.5.1</a>
+</h2>
 <p align="center">
-  <a href="https://github.com/Vinevil/MoreMoney/releases/download/v0.5.0/MoreMoney-0.5.0-install.apk"><img src="docs/screenshots/download-apk.png" width="202" alt="下载 APK · v0.5.0"></a>
-</p>
-<p align="center">
-  Android 8.0+ · 已安装同签名旧版可直接覆盖
+  Android 8.0+ · 3.47 MB · 可覆盖安装同签名旧版
   <br>
-  <a href="https://github.com/Vinevil/MoreMoney/releases/latest">版本说明</a>
+  <a href="https://github.com/Vinevil/MoreMoney/releases/tag/v0.5.1">版本说明</a>
   · <a href="https://github.com/Vinevil/MoreMoney/releases/tag/apk-archive">历史安装包</a>
 </p>
 
@@ -19,6 +19,16 @@
 - **看清开销** · 用月度预算、分类信封和图表跟踪支出。需要余额、转账或平账时，可开启账户追踪。
 
 首次打开可在演示沙盒练习。默认使用纯收支模式，多个个人账本可从首页左上角切换和管理。
+
+## 功能与验证清单
+
+- [x] 多账本、分类与子分类、标签、小票和关联退款
+- [x] 收支月历、统计图表、月度预算和动态日预算
+- [x] 账户追踪、转账、平账、心愿和周期记账
+- [x] 六套氛围主题、壁纸取色、首次引导和帮助中心
+- [x] 零网络权限、生物识别锁、本地导入与加密备份
+- [x] 自动化测试、Debug／Release 隐私门禁、同签名覆盖安装
+- [ ] 红米 HyperOS 真机验收 4×2 桌面小组件的动态日预算
 
 ## 切换主题
 
@@ -60,6 +70,4 @@ Debug APK 位于 `app/build/outputs/apk/debug/app-debug.apk`。打包前会检�
 
 </details>
 
-[开发交接](AGENT_HANDOVER.md) · [产品需求](docs/PRD_与交互逻辑规范.md) · [设计蓝图](docs/完整设计蓝图_MasterBlueprint.md) · [UI 规范](docs/UI视觉规范与主题库.md) · [主题源码](design-tokens/MoreMoneyThemes.kt)
-
-[HyperOS 适配](docs/红米HyperOS专项适配与技术架构.md) · [交互原型](prototype/moremoney_ui_studio.html) · [主题原型](prototype/moremoney_v03_design_showcase.html) · [v0.5.0 整改清单](AGENT_FIX_PROMPT_V5.md) · [设计讨论存档](docs/对话与建议存档.md)
+[产品需求](docs/PRD_与交互逻辑规范.md) · [UI 规范](docs/UI视觉规范与主题库.md) · [HyperOS 适配](docs/红米HyperOS专项适配与技术架构.md)

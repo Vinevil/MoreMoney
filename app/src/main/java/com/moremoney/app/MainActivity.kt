@@ -36,6 +36,8 @@ import com.moremoney.app.ui.LocalAppStrings
 import com.moremoney.app.ui.resolveLanguage
 import com.moremoney.app.ui.tr
 import dagger.hilt.android.AndroidEntryPoint
+import java.time.YearMonth
+import java.time.format.DateTimeParseException
 import javax.inject.Inject
 
 @AndroidEntryPoint
@@ -257,17 +259,74 @@ internal class LedgerNavigationState(saved: Bundle?) {
     val lastPersonalId = mutableLongStateOf(saved?.getLong(PERSONAL_LEDGER, LedgerRepository.DEFAULT_LEDGER_ID)
         ?: LedgerRepository.DEFAULT_LEDGER_ID)
     val tab = mutableStateOf(Tab.entries.firstOrNull { it.name == saved?.getString(SELECTED_TAB) } ?: Tab.LEDGER)
+    private val budgetMonths = mutableStateMapOf<Long, YearMonth>().apply {
+        saved?.getBundle(BUDGET_MONTHS)?.let { months ->
+            for (key in months.keySet()) {
+                val ledgerId = key.toLongOrNull() ?: continue
+                val month = months.getString(key).toYearMonthOrNull() ?: continue
+                put(ledgerId, month)
+            }
+        }
+    }
+    private var budgetTarget by mutableStateOf(saved?.getBundle(BUDGET_TARGET)?.let { target ->
+        target.getString(BUDGET_TARGET_MONTH).toYearMonthOrNull()?.let { month ->
+            if (target.containsKey(BUDGET_TARGET_LEDGER)) {
+                BudgetTarget(target.getLong(BUDGET_TARGET_LEDGER), month)
+            } else null
+        }
+    })
+
+    fun openBudget(ledgerId: Long, month: YearMonth) {
+        budgetTarget = BudgetTarget(ledgerId, month)
+        tab.value = Tab.ASSETS
+    }
+
+    fun budgetMonthFor(ledgerId: Long): YearMonth? = budgetMonths[ledgerId]
+
+    fun budgetTargetFor(ledgerId: Long): YearMonth? =
+        budgetTarget?.takeIf { it.ledgerId == ledgerId }?.month
+
+    fun selectBudgetMonth(ledgerId: Long, month: YearMonth) {
+        budgetMonths[ledgerId] = month
+        if (budgetTarget?.ledgerId == ledgerId) budgetTarget = null
+    }
+
+    fun retainBudgetLedgers(ledgerIds: Set<Long>) {
+        (budgetMonths.keys - ledgerIds).forEach { budgetMonths.remove(it) }
+        if (budgetTarget?.let { it.ledgerId !in ledgerIds } == true) budgetTarget = null
+    }
 
     fun saveTo(out: Bundle) {
         out.putLong(SELECTED_LEDGER, selectedId.longValue)
         out.putLong(PERSONAL_LEDGER, lastPersonalId.longValue)
         out.putString(SELECTED_TAB, tab.value.name)
+        out.putBundle(BUDGET_MONTHS, Bundle().apply {
+            budgetMonths.forEach { (ledgerId, month) -> putString(ledgerId.toString(), month.toString()) }
+        })
+        out.putBundle(BUDGET_TARGET, budgetTarget?.let { target ->
+            Bundle().apply {
+                putLong(BUDGET_TARGET_LEDGER, target.ledgerId)
+                putString(BUDGET_TARGET_MONTH, target.month.toString())
+            }
+        })
     }
+
+    private data class BudgetTarget(val ledgerId: Long, val month: YearMonth)
 
     private companion object {
         const val SELECTED_LEDGER = "navigation.selected_ledger"
         const val PERSONAL_LEDGER = "navigation.personal_ledger"
         const val SELECTED_TAB = "navigation.selected_tab"
+        const val BUDGET_MONTHS = "navigation.budget_months"
+        const val BUDGET_TARGET = "navigation.budget_target"
+        const val BUDGET_TARGET_LEDGER = "ledger"
+        const val BUDGET_TARGET_MONTH = "month"
+
+        fun String?.toYearMonthOrNull(): YearMonth? = try {
+            this?.let(YearMonth::parse)
+        } catch (_: DateTimeParseException) {
+            null
+        }
     }
 }
 

@@ -340,10 +340,10 @@ fun ColorMark(symbol: String, color: Color, background: Color) {
 }
 
 @Composable
-fun BudgetTrack(fraction: Float, modifier: Modifier = Modifier) {
+fun BudgetTrack(fraction: Float, modifier: Modifier = Modifier, accentOverride: Color? = null) {
     val strings = LocalAppStrings.current
     val colors = LocalFinanceColors.current
-    val accent = when {
+    val accent = accentOverride ?: when {
         fraction >= 1f -> colors.budgetDanger
         fraction >= .7f -> colors.warning
         else -> MaterialTheme.colorScheme.primary

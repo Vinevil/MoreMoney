@@ -24,16 +24,26 @@ import java.time.LocalDate
 import java.time.YearMonth
 
 @Composable
-fun AssetScreen(book: BookData, repository: LedgerRepository, onMessage: (String) -> Unit, onOpenModeSettings: () -> Unit) {
+fun AssetScreen(
+    book: BookData,
+    repository: LedgerRepository,
+    onMessage: (String) -> Unit,
+    selectedMonth: YearMonth?,
+    targetMonth: YearMonth?,
+    onMonthSelected: (YearMonth) -> Unit,
+    onOpenModeSettings: () -> Unit
+) {
     val tracking = LocalTrackAccounts.current
     val strings = LocalAppStrings.current
     var accountForm by remember { mutableStateOf<Account?>(null) }
     var reconcile by remember { mutableStateOf<Account?>(null) }
     var budgetForm by remember { mutableStateOf<Budget?>(null) }
     var goalForm by remember { mutableStateOf<Goal?>(null) }
-    var monthKey by rememberSaveable(book.ledger.id) { mutableStateOf(currentMonthSelection().toString()) }
     var pickingMonth by rememberSaveable(book.ledger.id) { mutableStateOf(false) }
-    val month = YearMonth.parse(monthKey)
+    val month = targetMonth ?: selectedMonth ?: currentMonthSelection()
+    LaunchedEffect(book.ledger.id, targetMonth) {
+        targetMonth?.let(onMonthSelected)
+    }
     val monthlyEntries = book.entries.filter { YearMonth.from(it.date()) == month }
 
     LazyColumn(
@@ -94,7 +104,7 @@ fun AssetScreen(book: BookData, repository: LedgerRepository, onMessage: (String
                 SectionTitle(tr("信封预算", "Envelope Budgets"))
                 FilledTonalButton(onClick = { budgetForm = Budget(ledgerId = book.ledger.id, yearMonth = month.toString(), limitCents = 0) }) { Text(tr("+ 添加预算", "+ Add Budget")) }
             }
-            MonthPickerBar(month, { monthKey = it.toString() }, { pickingMonth = true }, Modifier.fillMaxWidth())
+            MonthPickerBar(month, onMonthSelected, { pickingMonth = true }, Modifier.fillMaxWidth())
         }
         val budgets = book.budgets.filter { it.yearMonth == month.toString() }.sortedBy { it.categoryId }
         if (budgets.isEmpty()) item { InfoCard { Muted(tr("可设全月总预算，也可为某个支出分类单独设定额度。", "Set a total monthly budget or a limit for an expense category.")) } }
@@ -158,7 +168,7 @@ fun AssetScreen(book: BookData, repository: LedgerRepository, onMessage: (String
 
     if (pickingMonth) {
         YearMonthPickerDialog(month, book.earliestEntryYear(), { pickingMonth = false }) {
-            monthKey = it.toString()
+            onMonthSelected(it)
             pickingMonth = false
         }
     }

@@ -12,6 +12,10 @@
     <string name="platform_widget_private">账目已隐藏</string>
     <string name="platform_widget_today">今日 %1$d 笔</string>
     <string name="platform_widget_budget">今日可花</string>
+    <string name="platform_widget_budget_from_tomorrow">明日起日均</string>
+    <string name="platform_widget_budget_over_daily">超日均·明日起</string>
+    <string name="platform_widget_budget_month_left">本月剩余</string>
+    <string name="platform_widget_budget_over_month">本月超支</string>
     <string name="platform_widget_budget_empty">暂无可用额度</string>
     <string name="platform_widget_recent">近三笔</string>
     <string name="platform_widget_recent_empty">暂无流水</string>

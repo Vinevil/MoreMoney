@@ -1,8 +1,15 @@
 package com.moremoney.app.data
 
+import com.moremoney.app.domain.DailyBudgetResult
+import com.moremoney.app.domain.DailyBudgetState.AVAILABLE_TODAY
+import com.moremoney.app.domain.DailyBudgetState.MONTH_LEFT
+import com.moremoney.app.domain.DailyBudgetState.OVER_DAILY_PACE
+import com.moremoney.app.domain.DailyBudgetState.OVER_MONTHLY_BUDGET
+import com.moremoney.app.domain.DailyBudgetState.PACE_MET
 import com.moremoney.app.domain.LedgerMath
 import java.time.LocalDate
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertThrows
 import org.junit.Test
 
 class AccountingTest {
@@ -48,10 +55,139 @@ class AccountingTest {
         assertEquals(LocalDate.of(2026, 3, 31), recurringDate(february, RecurrenceInterval.MONTHLY, 31))
     }
 
-    @Test fun remainingBudgetIsDistributedAcrossDaysIncludingToday() {
-        assertEquals(1_001L, LedgerMath.dailyAllowance(20_006, 15_000, 5))
-        assertEquals(0L, LedgerMath.dailyAllowance(20_006, 25_000, 5))
-        assertEquals(4_001L, LedgerMath.dailyAllowance(20_006, -500, 5))
+    @Test fun todaysSpendingIsDeductedDirectlyFromTheQuotaSetByPriorDays() {
+        val atStart = LedgerMath.dailyBudget(300_000, 140_000, 0, 140_000, 20)
+        val afterSpending = LedgerMath.dailyBudget(300_000, 140_000, 3_000, 143_000, 20)
+        assertEquals(DailyBudgetResult(AVAILABLE_TODAY, 8_000), atStart)
+        assertEquals(DailyBudgetResult(AVAILABLE_TODAY, 5_000), afterSpending)
+    }
+
+    @Test fun spendingExactlyTheDaysQuotaReturnsThePaceForTomorrow() {
+        assertEquals(
+            DailyBudgetResult(PACE_MET, 8_000),
+            LedgerMath.dailyBudget(300_000, 140_000, 8_000, 148_000, 20)
+        )
+    }
+
+    @Test fun exceedingTheDaysQuotaRecalculatesTomorrowWithoutFlaggingMonthlyOverage() {
+        assertEquals(
+            DailyBudgetResult(OVER_DAILY_PACE, 7_000),
+            LedgerMath.dailyBudget(300_000, 140_000, 27_000, 167_000, 20)
+        )
+        assertEquals(
+            DailyBudgetResult(AVAILABLE_TODAY, 7_000),
+            LedgerMath.dailyBudget(300_000, 167_000, 0, 167_000, 19)
+        )
+    }
+
+    @Test fun largeFirstDayPurchaseDisplaysTheNewPaceAndRoundsDownToCents() {
+        assertEquals(
+            DailyBudgetResult(PACE_MET, 10_000),
+            LedgerMath.dailyBudget(300_000, 0, 10_000, 10_000, 30)
+        )
+        assertEquals(
+            DailyBudgetResult(OVER_DAILY_PACE, 8_275),
+            LedgerMath.dailyBudget(300_000, 0, 60_000, 60_000, 30)
+        )
+    }
+
+    @Test fun lastDayAtOrOverPaceShowsMonthLeftWithoutDividing() {
+        assertEquals(
+            DailyBudgetResult(PACE_MET, 10_000, monthEndsToday = true),
+            LedgerMath.dailyBudget(300_000, -10_000, 300_000, 290_000, 1)
+        )
+        assertEquals(
+            DailyBudgetResult(OVER_DAILY_PACE, 5_000, monthEndsToday = true),
+            LedgerMath.dailyBudget(300_000, -10_000, 305_000, 295_000, 1)
+        )
+        assertEquals(
+            DailyBudgetResult(AVAILABLE_TODAY, 2_000, monthEndsToday = true),
+            LedgerMath.dailyBudget(300_000, 297_000, 1_000, 298_000, 1)
+        )
+    }
+
+    @Test fun monthlyOverageTakesPriorityIncludingWhenCausedByFutureEntries() {
+        assertEquals(
+            DailyBudgetResult(OVER_MONTHLY_BUDGET, 5_000),
+            LedgerMath.dailyBudget(300_000, 290_000, 15_000, 305_000, 20)
+        )
+        assertEquals(
+            DailyBudgetResult(OVER_MONTHLY_BUDGET, 10_000),
+            LedgerMath.dailyBudget(300_000, 140_000, 3_000, 310_000, 20)
+        )
+        assertEquals(
+            DailyBudgetResult(OVER_DAILY_PACE, 0),
+            LedgerMath.dailyBudget(300_000, 140_000, 160_000, 300_000, 20)
+        )
+    }
+
+    @Test fun todaysRemainingAllowanceCannotExceedWhatIsLeftAfterFutureEntries() {
+        assertEquals(
+            DailyBudgetResult(AVAILABLE_TODAY, 100),
+            LedgerMath.dailyBudget(300_000, 0, 1_000, 299_900, 30)
+        )
+    }
+
+    @Test fun refundsKeepQuotaAndMonthPoolWithinTheOriginalLimit() {
+        assertEquals(
+            DailyBudgetResult(AVAILABLE_TODAY, 10_000),
+            LedgerMath.dailyBudget(300_000, -50_000, 0, -50_000, 30)
+        )
+        assertEquals(
+            DailyBudgetResult(AVAILABLE_TODAY, 6_000),
+            LedgerMath.dailyBudget(300_000, 280_000, -5_000, 275_000, 20)
+        )
+        assertEquals(
+            DailyBudgetResult(AVAILABLE_TODAY, 10_000),
+            LedgerMath.dailyBudget(300_000, 310_000, -20_000, 290_000, 20)
+        )
+        assertEquals(
+            DailyBudgetResult(AVAILABLE_TODAY, 300_000),
+            LedgerMath.dailyBudget(300_000, 10_000, -600_000, -590_000, 20)
+        )
+        assertEquals(
+            DailyBudgetResult(AVAILABLE_TODAY, Long.MAX_VALUE),
+            LedgerMath.dailyBudget(Long.MAX_VALUE, 0, Long.MIN_VALUE, Long.MIN_VALUE, 2)
+        )
+    }
+
+    @Test fun zeroLimitAndExhaustedQuotaHaveConsistentStates() {
+        assertEquals(
+            DailyBudgetResult(PACE_MET, 0),
+            LedgerMath.dailyBudget(0, 0, 0, 0, 5)
+        )
+        assertEquals(
+            DailyBudgetResult(OVER_MONTHLY_BUDGET, 1),
+            LedgerMath.dailyBudget(0, 0, 1, 1, 5)
+        )
+        assertEquals(
+            DailyBudgetResult(PACE_MET, 0),
+            LedgerMath.dailyBudget(300_000, 300_000, 0, 300_000, 5)
+        )
+    }
+
+    @Test fun historicalOrFutureMonthShowsOnlyTheMonthlyBudget() {
+        assertEquals(
+            DailyBudgetResult(MONTH_LEFT, 152_000),
+            LedgerMath.dailyBudget(300_000, 140_000, 8_000, 148_000, null)
+        )
+        assertEquals(
+            DailyBudgetResult(MONTH_LEFT, 300_000),
+            LedgerMath.dailyBudget(300_000, 0, 0, -500, null)
+        )
+        assertEquals(
+            DailyBudgetResult(OVER_MONTHLY_BUDGET, 500),
+            LedgerMath.dailyBudget(300_000, 0, 0, 300_500, null)
+        )
+    }
+
+    @Test fun rejectsInvalidLimitAndCurrentMonthDayCount() {
+        assertThrows(IllegalArgumentException::class.java) {
+            LedgerMath.dailyBudget(-1, 0, 0, 0, 2)
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            LedgerMath.dailyBudget(300_000, 0, 0, 0, 0)
+        }
     }
 
     private fun book(entries: List<Entry>) =

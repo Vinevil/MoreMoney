@@ -151,8 +151,10 @@ internal fun MoreMoneyApp(
     // A completed deletion can outlive the screen when the privacy lock closes it.
     // Reconcile restored navigation with the first available list of ledger IDs.
     LaunchedEffect(books.map { it.ledger.id }) {
-        if (books.none { it.ledger.id == LedgerRepository.DEFAULT_LEDGER_ID }) return@LaunchedEffect
-        if (books.none { it.ledger.id == selectedId }) selectedId = LedgerRepository.DEFAULT_LEDGER_ID
+        val ledgerIds = books.map { it.ledger.id }.toSet()
+        if (LedgerRepository.DEFAULT_LEDGER_ID !in ledgerIds) return@LaunchedEffect
+        navigation.retainBudgetLedgers(ledgerIds)
+        if (selectedId !in ledgerIds) selectedId = LedgerRepository.DEFAULT_LEDGER_ID
         if (books.none { it.ledger.id == lastPersonalId && !it.ledger.isDemo }) {
             lastPersonalId = LedgerRepository.DEFAULT_LEDGER_ID
         }
@@ -344,9 +346,19 @@ internal fun MoreMoneyApp(
                                     }
                                 } else key(book.ledger.id, tab) {
                                     when (tab) {
-                                        Tab.LEDGER -> LedgerScreen(book, ::openAdd, { selectedEntry = it }, { tab = Tab.ASSETS }, { setHidden(!settings.hidden) })
+                                        Tab.LEDGER -> LedgerScreen(
+                                            book, ::openAdd, { selectedEntry = it },
+                                            onBudget = { month -> navigation.openBudget(book.ledger.id, month) },
+                                            toggleHidden = { setHidden(!settings.hidden) }
+                                        )
                                         Tab.STATS -> StatsScreen(book) { selectedEntry = it }
-                                        Tab.ASSETS -> AssetScreen(book, repository, ::message) { tab = Tab.SETTINGS }
+                                        Tab.ASSETS -> AssetScreen(
+                                            book, repository, ::message,
+                                            selectedMonth = navigation.budgetMonthFor(book.ledger.id),
+                                            targetMonth = navigation.budgetTargetFor(book.ledger.id),
+                                            onMonthSelected = { month -> navigation.selectBudgetMonth(book.ledger.id, month) },
+                                            onOpenModeSettings = { tab = Tab.SETTINGS }
+                                        )
                                         Tab.SETTINGS -> SettingsScreen(
                                             settings, book, offline, setTheme,
                                             onAppearance = { work { preferences.update { this[AppPreferences.APPEARANCE] = it.name } } },

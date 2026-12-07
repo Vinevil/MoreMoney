@@ -17,3 +17,13 @@ local.properties
 *.db-shm
 .env
 .env.*
+
+# Local planning and discussion material
+/AGENT_FIX_PROMPT*.md
+/AGENT_HANDOVER.md
+/docs/对话与建议存档.md
+/docs/首页概览卡切换方案-评审稿.md
+/docs/完整设计蓝图_MasterBlueprint.md
+/docs/v0.3_验收记录.md
+/docs/screenshots/download-apk.png
+/prototype/

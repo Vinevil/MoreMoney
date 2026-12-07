@@ -74,6 +74,16 @@ object Money {
     }
 }
 
+enum class DailyBudgetState {
+    AVAILABLE_TODAY, PACE_MET, OVER_DAILY_PACE, OVER_MONTHLY_BUDGET, MONTH_LEFT
+}
+
+data class DailyBudgetResult(
+    val state: DailyBudgetState,
+    val amountCents: Long,
+    val monthEndsToday: Boolean = false
+)
+
 object LedgerMath {
     fun balanceDelta(actualCents: Long, recordedCents: Long): Long =
         Math.subtractExact(actualCents, recordedCents)
@@ -81,9 +91,44 @@ object LedgerMath {
     fun availableRefund(originalCents: Long, refunds: Iterable<Long>): Long =
         refunds.fold(originalCents, Math::subtractExact)
 
-    fun dailyAllowance(limitCents: Long, netSpendCents: Long, daysIncludingToday: Int): Long {
-        require(daysIncludingToday > 0 && limitCents >= 0)
-        val spentAgainstBudget = netSpendCents.coerceIn(0, limitCents)
-        return (limitCents - spentAgainstBudget) / daysIncludingToday
+    /**
+     * The day's quota uses spending from completed days. Today's spending immediately reduces
+     * what is left of that quota. The whole month, including future entries, caps any allowance.
+     * Pass null for the remaining days when viewing any month other than the current one.
+     */
+    fun dailyBudget(
+        limitCents: Long,
+        spentBeforeTodayCents: Long,
+        spentTodayCents: Long,
+        totalMonthExpenseCents: Long,
+        daysIncludingToday: Int?
+    ): DailyBudgetResult {
+        require(limitCents >= 0 && (daysIncludingToday == null || daysIncludingToday > 0))
+
+        val monthEndsToday = daysIncludingToday == 1
+        if (totalMonthExpenseCents > limitCents) {
+            return DailyBudgetResult(DailyBudgetState.OVER_MONTHLY_BUDGET, totalMonthExpenseCents - limitCents, monthEndsToday)
+        }
+        val remainingMonthPool = limitCents - totalMonthExpenseCents.coerceAtLeast(0L)
+        if (daysIncludingToday == null) {
+            return DailyBudgetResult(DailyBudgetState.MONTH_LEFT, remainingMonthPool)
+        }
+
+        val poolBeforeToday = limitCents - spentBeforeTodayCents.coerceIn(0L, limitCents)
+        val todayQuotaCents = poolBeforeToday / daysIncludingToday
+        if (spentTodayCents < todayQuotaCents) {
+            // Cap before subtracting so an exceptionally large net refund cannot overflow.
+            val availableTodayCents = if (spentTodayCents <= todayQuotaCents - remainingMonthPool) {
+                remainingMonthPool
+            } else {
+                todayQuotaCents - spentTodayCents
+            }
+            return DailyBudgetResult(DailyBudgetState.AVAILABLE_TODAY, availableTodayCents, monthEndsToday)
+        }
+
+        val daysAfterToday = daysIncludingToday - 1
+        val amountCents = if (monthEndsToday) remainingMonthPool else remainingMonthPool / daysAfterToday
+        val state = if (spentTodayCents == todayQuotaCents) DailyBudgetState.PACE_MET else DailyBudgetState.OVER_DAILY_PACE
+        return DailyBudgetResult(state, amountCents, monthEndsToday)
     }
 }
