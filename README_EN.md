@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="docs/screenshots/app-icon.png" width="120" alt="MoreMoney app icon" />
+<img src="docs/screenshots/v062/en/cover.webp" width="880" alt="MoreMoney icon, ledger, and income and expense calendar" />
 
 # MoreMoney · 有余记账
 

@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="docs/screenshots/app-icon.png" width="120" alt="有余记账应用图标" />
+<img src="docs/screenshots/v062/zh/cover.webp" width="880" alt="有余记账图标、账本和收支月历" />
 
 # 有余记账 · MoreMoney
 
