@@ -1,27 +1,113 @@
-<h1 align="center">
-  <img src="docs/screenshots/moremoney-cover.webp" width="880" alt="有余记账 MoreMoney，Android 离线记账。封面展示原版 MM 应用图标、冬日初雪账本和宋韵听雨月历。">
-</h1>
+<div align="center">
 
-<h2 align="center">
-  <a href="https://github.com/Vinevil/MoreMoney/releases/download/v0.6.0/MoreMoney-0.6.0-install.apk">↓ 下载 APK · v0.6.0</a>
-</h2>
-<p align="center">
-  Android 8.0+ · ARM64 · 131.78 MB · 可覆盖安装同签名旧版
-  <br>
-  <a href="https://github.com/Vinevil/MoreMoney/releases/tag/v0.6.0">版本说明</a>
-  · <a href="https://github.com/Vinevil/MoreMoney/releases/tag/v0.5.1">v0.5.1 轻量版</a>
-  · <a href="https://github.com/Vinevil/MoreMoney/releases/tag/apk-archive">历史安装包</a>
+<img src="docs/screenshots/moremoney-cover.webp" width="880" alt="有余记账 MoreMoney，Android 离线记账。封面展示原版 MM 应用图标、冬日初雪账本和宋韵听雨月历。" />
+
+# 有余记账 · MoreMoney
+
+> 随手记下收支，在月历上看清每一天。
+
+**简体中文** · [English](README_EN.md)
+
+<p>
+  <a href="https://github.com/Vinevil/MoreMoney/releases/tag/v0.6.0"><img src="https://img.shields.io/badge/Release-v0.6.0-2F6F4E?style=flat-square" alt="Release v0.6.0" /></a>
+  <img src="https://img.shields.io/badge/Android-8.0%2B%20(ARM64)-3DDC84?style=flat-square&logo=android&logoColor=white" alt="Android 8.0+ ARM64" />
+  <img src="https://img.shields.io/badge/Kotlin-2.1%20%7C%20Compose-7F52FF?style=flat-square&logo=kotlin&logoColor=white" alt="Kotlin & Compose" />
+  <img src="https://img.shields.io/badge/Privacy-Zero%20Network-1F2937?style=flat-square" alt="Zero Network Permission" />
 </p>
 
-## 记账、查账和预算
+</div>
 
-- **随手记账** · 底部「＋」打开算式键盘。可添加分类、标签和小票，也可把退款关联到原账单。
-- **按月回看** · 在流水和收支月历之间切换，点年月直达历史月份，按备注、标签、分类或金额查账。
-- **看清开销** · 用月度预算、分类信封和图表跟踪支出。需要余额、转账或平账时，可开启账户追踪。
+一款面向日常生活的 Android 离线记账应用。免登录、零网络权限、无云端同步，数据完全留在手机本地；内置端侧中英互译模型与六套氛围主题，默认以纯净收支模式上手，也支持按需开启多账本、账户追踪与分类预算。
 
-首次打开可在演示沙盒练习。默认使用纯收支模式，多个个人账本可从首页左上角切换和管理。
+## 下载
 
-## 功能与验证清单
+- **标准版（含端侧离线中英互译）**：[下载 MoreMoney-0.6.0-install.apk](https://github.com/Vinevil/MoreMoney/releases/download/v0.6.0/MoreMoney-0.6.0-install.apk)（Android 8.0+ · ARM64 · 131.78 MB · 支持同签名覆盖安装）
+- **轻量版**：[v0.5.1 轻量版](https://github.com/Vinevil/MoreMoney/releases/tag/v0.5.1)（不含离线翻译模型，体积更小）
+- **更多版本**：[v0.6.0 版本说明](https://github.com/Vinevil/MoreMoney/releases/tag/v0.6.0) · [历史安装包归档](https://github.com/Vinevil/MoreMoney/releases/tag/apk-archive)
+
+> 首次打开可在**演示沙盒**中直接体验。默认进入纯收支模式，多个个人账本可从首页左上角切换和管理。
+
+## 功能概览
+
+| 模块 | 核心能力 |
+| :--- | :--- |
+| **随手记账** | 底部「+」唤起算式键盘，支持分类/子分类、标签、附带小票，以及将退款关联到原账单。 |
+| **按月回看** | 流水与收支月历自由切换，点击年月直达历史月份，支持按备注、标签、分类或金额检索。 |
+| **预算与规划** | 月度预算、分类信封、动态日预算、统计图表、心愿清单与周期记账；需要余额管理时可开启账户追踪、转账与平账。 |
+| **端侧中英双语** | 内置 ONNX Runtime 端侧神经机器翻译，离线完成中英互译、双语搜索与原文编辑。 |
+| **账单导入与备份** | 支持本地导入微信/支付宝账单（CSV / XLSX），以及基于 BouncyCastle 的本地加密备份。 |
+| **隐私与防窥** | 零网络权限、应用私有存储、生物识别锁、一键隐藏金额，桌面小组件默认隐藏财务数字。 |
+| **氛围主题** | 6 套氛围主题、壁纸取色、中英文界面与动静态效果开关；Android 13+ 悬浮底栏支持渐进模糊。 |
+
+## 界面预览
+
+<p align="center">
+  <img src="docs/screenshots/themes-preview.webp" width="880" alt="应用界面主题预览，展示春日落樱、宋韵听雨和暗夜流金的配色与装饰" />
+</p>
+
+| 冬日初雪 · 账本 | 春日落樱 · 月历 | 暗夜流金 · 月历 | 渐进模糊 · 悬浮底栏 |
+| :---: | :---: | :---: | :---: |
+| <img src="docs/screenshots/ledger-winter.png" width="200" alt="初雪账本" /> | <img src="docs/screenshots/calendar-cherry.png" width="200" alt="春樱月历" /> | <img src="docs/screenshots/calendar-midnight.png" width="200" alt="流金月历" /> | <img src="docs/screenshots/floating-navigation.png" width="200" alt="悬浮底栏近照" /> |
+
+<sub>截图来自 Android 15 模拟器，金额为测试数据。在「我的 → 外观与触感」中可切换全部主题与动态效果，旧版系统底栏自动回落为柔雾渐变。</sub>
+
+## 技术栈
+
+- **语言与界面**：Kotlin `2.1.21` + Jetpack Compose（BOM `2025.05.01`，Material 3）+ Activity Compose `1.10.1`，集成 Edge-to-Edge 沉浸布局
+- **桌面小组件**：Jetpack Glance AppWidget `1.1.1`，提供 4×2「预算流水」与 2×2「今日速记」
+- **架构与持久化**：Hilt `2.56.2` 依赖注入 · Room `2.7.1`（本地 SQLite，KSP 编译，Schema v1）· DataStore Preferences `1.1.4` · Lifecycle / ViewModel `2.8.7` · WorkManager `2.12.0`
+- **端侧离线翻译**：ONNX Runtime Android `1.20.0`，双向神经机器翻译模型与分词资源打包在 `app/src/main/assets/nmt/`，全程离线推理
+- **安全与加密**：AndroidX Biometric `1.1.0`（生物识别锁）· BouncyCastle `1.87`（本地加密备份包）
+- **本地测试**：JUnit 4 · `kotlinx-coroutines-test` · ONNX Runtime JVM · SQLite JDBC，支持脱离真机验证翻译与存储逻辑
+
+## 目录结构
+
+核心业务代码位于 `app/src/main/java/com/moremoney/app/`：
+
+```text
+app/src/main/java/com/moremoney/app/
+├── data/                   # 数据层（Room 持久化、LedgerRepository 等）
+├── domain/                 # 领域层业务逻辑（预算、统计、账本规则）
+├── offline/                # 离线数据处理与本地导入/备份（OfflineData 等）
+├── platform/               # 平台能力封装（本地提醒、桌面小组件、生物识别）
+├── translation/            # 端侧 ONNX 中英双向翻译与双语搜索
+├── ui/                     # Jetpack Compose 页面、主题与视觉组件
+├── AppPreferences.kt       # 应用偏好设置
+├── LedgerEditSession.kt    # 记账编辑会话状态管理
+├── LedgerSystemPickers.kt  # 系统文件与图片选择器封装
+├── MainActivity.kt         # 主入口（Edge-to-Edge、BiometricPrompt、Compose）
+├── MoreMoneyApp.kt         # 顶层应用容器与导航
+└── MoreMoneyApplication.kt # Application 入口（Hilt 初始化）
+```
+
+仓库根目录补充说明：`design-tokens/` 存放设计令牌，`docs/` 存放产品需求、UI 规范与 HyperOS 适配文档，`app/schemas/` 存放 Room 数据库 Schema 导出文件。
+
+## 构建与校验
+
+**环境要求**：JDK 17 · Android SDK Platform 35（`compileSdk = 35`, `targetSdk = 35`, `minSdk = 26`）· Android SDK Build Tools `35.0.0` · AGP `8.9.2` · `applicationId = com.moremoney.app`
+
+可在 Android Studio 中直接打开，或在 Windows 仓库根目录运行：
+
+```powershell
+# 运行本地单元测试（含离线翻译与数据库测试）
+.\gradlew.bat :app:testDebugUnitTest
+
+# 隐私权限门禁：打包前检查合并后的 AndroidManifest.xml，确保不引入联网权限
+.\gradlew.bat :app:verifyDebugPrivacy :app:verifyReleasePrivacy
+
+# 构建 Debug / Release APK（Debug 产物位于 app/build/outputs/apk/debug/app-debug.apk）
+.\gradlew.bat :app:assembleDebug :app:assembleRelease
+```
+
+## 隐私机制与规格边界
+
+- **零网络权限门禁**：安装包不声明 `INTERNET` 权限，且通过 `:app:verifyDebugPrivacy` 与 `:app:verifyReleasePrivacy` 任务在构建期自动检查合并后的 Manifest，防止第三方依赖悄悄引入联网权限。
+- **小组件防窥**：红米桌面支持 4×2「预算流水」与 2×2「今日速记」，默认隐藏金额；开启生物识别锁或一键隐藏金额时，桌面同步遮罩财务信息。
+- **加密备份边界**：个人备份包含个人账本与小票，演示沙盒备份独立保存；单个加密备份包上限 `40 MiB`，单张小票上限 `8 MiB`。
+- **账单导入边界**：微信与支付宝账单支持 `.csv` 和 `.xlsx`，单文件上限 `16 MiB`，最多读取 `30,000` 行。
+- **草稿与签名说明**：选择小票后的未保存记账草稿仅在当前进程内保留；默认 Release 产物未签名，覆盖安装需使用与已安装版本一致的签名证书。
+
+## 当前进度
 
 - [x] 多账本、分类与子分类、标签、小票和关联退款
 - [x] 收支月历、统计图表、月度预算和动态日预算
@@ -32,44 +118,6 @@
 - [x] 自动化测试、Debug／Release 隐私门禁、同签名覆盖安装
 - [ ] 红米 HyperOS 真机验收 4×2 桌面小组件的双语显示
 
-## 切换主题
+## 文档与许可
 
-<p align="center">
-  <img src="docs/screenshots/themes-preview.webp" width="880" alt="应用界面主题预览，展示春日落樱、宋韵听雨和暗夜流金的配色与装饰">
-</p>
-
-「我的 → 外观与触感」提供六套氛围主题、壁纸取色和中英文界面，可切换动静态效果。Android 13+ 的悬浮导航采用渐进模糊，旧版本使用柔雾渐变。[查看底栏近照](docs/screenshots/floating-navigation.png)
-
-<sub>界面截图来自 Android 15 模拟器，金额为测试账目。可查看[初雪账本](docs/screenshots/ledger-winter.png)、[春樱月历](docs/screenshots/calendar-cherry.png)和[流金月历](docs/screenshots/calendar-midnight.png)原图。</sub>
-
-## 账目留在手机
-
-免登录，安装包不声明联网权限。账本保存在应用私有存储，并可启用生物识别锁、隐藏金额、导入微信或支付宝账单，或手动保存加密备份。
-
-<details>
-<summary>小组件、备份和导入限制</summary>
-
-- 红米桌面可添加 4×2「预算流水」或 2×2「今日速记」。小组件金额默认隐藏。开启本地隐私锁或一键隐藏金额时，桌面仍会遮住财务信息。
-- 个人备份包含个人账本和小票，演示备份单独保存。加密备份包上限为 40 MiB，单张小票为 8 MiB。
-- 微信与支付宝账单支持 CSV 和 XLSX，单个文件上限为 16 MiB，最多读取 30,000 行。选择小票后的记账草稿仅在当前进程内保留。
-
-</details>
-
-## 构建与开发
-
-<details>
-<summary>构建命令与技术说明</summary>
-
-使用 JDK 17、Android SDK Platform 35 和 Android SDK Build Tools 35.0.0。项目使用 Kotlin、Jetpack Compose、Room、Hilt、Glance 和 ONNX Runtime。双向模型和分词资源位于 `app/src/main/assets/nmt/`。可在 Android Studio 打开，也可在 Windows 项目根目录运行。
-
-```powershell
-.\gradlew.bat :app:testDebugUnitTest
-.\gradlew.bat :app:verifyDebugPrivacy :app:verifyReleasePrivacy
-.\gradlew.bat :app:assembleDebug :app:assembleRelease
-```
-
-Debug APK 位于 `app/build/outputs/apk/debug/app-debug.apk`。打包前会检查合并后的 Manifest。数据库沿用 Room v1。默认 Release 产物未签名，覆盖安装需要与已安装版本使用相同证书签名。
-
-</details>
-
-[产品需求](docs/PRD_与交互逻辑规范.md) · [UI 规范](docs/UI视觉规范与主题库.md) · [HyperOS 适配](docs/红米HyperOS专项适配与技术架构.md) · [模型来源与许可](app/src/main/assets/nmt/NOTICE.txt)
+[产品需求与交互规范](docs/PRD_与交互逻辑规范.md) · [UI 视觉规范与主题库](docs/UI视觉规范与主题库.md) · [红米 HyperOS 专项适配](docs/红米HyperOS专项适配与技术架构.md) · [端侧翻译模型来源与许可](app/src/main/assets/nmt/NOTICE.txt)
