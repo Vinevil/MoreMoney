@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="docs/screenshots/moremoney-cover.webp" width="880" alt="有余记账 MoreMoney，Android 离线记账。封面展示原版 MM 应用图标、冬日初雪账本和宋韵听雨月历。" />
+<img src="docs/screenshots/app-icon.png" width="120" alt="有余记账应用图标" />
 
 # 有余记账 · MoreMoney
 
@@ -9,7 +9,7 @@
 **简体中文** · [English](README_EN.md)
 
 <p>
-  <a href="https://github.com/Vinevil/MoreMoney/releases/tag/v0.6.1"><img src="https://img.shields.io/badge/Release-v0.6.1-2F6F4E?style=flat-square" alt="Release v0.6.1" /></a>
+  <a href="https://github.com/Vinevil/MoreMoney/releases/tag/v0.6.2"><img src="https://img.shields.io/badge/Release-v0.6.2-2F6F4E?style=flat-square" alt="Release v0.6.2" /></a>
   <img src="https://img.shields.io/badge/Android-8.0%2B%20(ARM64)-3DDC84?style=flat-square&logo=android&logoColor=white" alt="Android 8.0+ ARM64" />
   <img src="https://img.shields.io/badge/Kotlin-2.1%20%7C%20Compose-7F52FF?style=flat-square&logo=kotlin&logoColor=white" alt="Kotlin & Compose" />
   <img src="https://img.shields.io/badge/Privacy-Zero%20Network-1F2937?style=flat-square" alt="Zero Network Permission" />
@@ -21,9 +21,9 @@
 
 ## 下载
 
-- **标准版（含端侧离线中英互译）**：[下载 MoreMoney-0.6.1-install.apk](https://github.com/Vinevil/MoreMoney/releases/download/v0.6.1/MoreMoney-0.6.1-install.apk)（Android 8.0+ · ARM64 · 131.90 MB · 支持同签名覆盖安装）
+- **标准版（含端侧离线中英互译）**：[下载 MoreMoney-0.6.2-install.apk](https://github.com/Vinevil/MoreMoney/releases/download/v0.6.2/MoreMoney-0.6.2-install.apk)（Android 8.0+ · ARM64 · 131.98 MB · 支持同签名覆盖安装）
 - **轻量版**：[v0.5.1 轻量版](https://github.com/Vinevil/MoreMoney/releases/tag/v0.5.1)（不含离线翻译模型，体积更小）
-- **更多版本**：[v0.6.1 版本说明](https://github.com/Vinevil/MoreMoney/releases/tag/v0.6.1) · [历史安装包归档](https://github.com/Vinevil/MoreMoney/releases/tag/apk-archive)
+- **更多版本**：[v0.6.2 版本说明](https://github.com/Vinevil/MoreMoney/releases/tag/v0.6.2) · [历史安装包归档](https://github.com/Vinevil/MoreMoney/releases/tag/apk-archive)
 
 > 首次打开可在**演示沙盒**中直接体验。默认进入纯收支模式，多个个人账本可从首页左上角切换和管理。
 
@@ -39,21 +39,29 @@
 | **隐私与防窥** | 零网络权限、应用私有存储、生物识别锁、一键隐藏金额，桌面小组件默认隐藏财务数字。 |
 | **氛围主题** | 6 套氛围主题、壁纸取色、中英文界面与动静态效果开关；Android 13+ 悬浮底栏支持渐进模糊。 |
 
+v0.6.2 新增悬浮玻璃岛算式键盘、可独立关闭的「＋」季节顶饰、按住横滑切换底栏，以及按账本设置货币符号。离线翻译模型和缓存可在设置中查看占用并清理。
+
 ## 界面预览
 
-<p align="center">
-  <img src="docs/screenshots/themes-preview.webp" width="880" alt="应用界面主题预览，展示春日落樱、宋韵听雨和暗夜流金的配色与装饰" />
-</p>
+| 账本首页 | 玻璃岛计算器 | 收支月历 | 图表统计 |
+| :---: | :---: | :---: | :---: |
+| <img src="docs/screenshots/v062/zh/ledger.webp" width="210" alt="账本首页" /> | <img src="docs/screenshots/v062/zh/quick-entry.webp" width="210" alt="玻璃岛计算器" /> | <img src="docs/screenshots/v062/zh/calendar.webp" width="210" alt="收支月历" /> | <img src="docs/screenshots/v062/zh/charts.webp" width="210" alt="图表统计" /> |
 
-| 冬日初雪 · 账本 | 春日落樱 · 月历 |
-| :---: | :---: |
-| <img src="docs/screenshots/ledger-winter.png" width="320" alt="初雪账本" /> | <img src="docs/screenshots/calendar-cherry.png" width="320" alt="春樱月历" /> |
+| 信封预算 | 账单搜索 | 外观与设置 |
+| :---: | :---: | :---: |
+| <img src="docs/screenshots/v062/zh/budget.webp" width="210" alt="信封预算" /> | <img src="docs/screenshots/v062/zh/search.webp" width="210" alt="账单搜索" /> | <img src="docs/screenshots/v062/zh/settings.webp" width="210" alt="外观与设置" /> |
 
-| 暗夜流金 · 月历 | 渐进模糊 · 悬浮底栏 |
-| :---: | :---: |
-| <img src="docs/screenshots/calendar-midnight.png" width="320" alt="流金月历" /> | <img src="docs/screenshots/floating-navigation.png" width="320" alt="悬浮底栏近照" /> |
+### 七套主题
 
-<sub>截图来自 Android 15 模拟器，金额为测试数据。在「我的 → 外观与触感」中可切换全部主题、中英文界面与动态效果，旧版系统底栏自动回落为柔雾渐变。</sub>
+| 冬日初雪 | 秋日银杏 | 春日落樱 | 宋韵听雨 |
+| :---: | :---: | :---: | :---: |
+| <img src="docs/screenshots/v062/zh/theme-hyper_glass.webp" width="210" alt="冬日初雪" /> | <img src="docs/screenshots/v062/zh/theme-turbo_coral.webp" width="210" alt="秋日银杏" /> | <img src="docs/screenshots/v062/zh/theme-monet_lavender.webp" width="210" alt="春日落樱" /> | <img src="docs/screenshots/v062/zh/theme-ru_celadon.webp" width="210" alt="宋韵听雨" /> |
+
+| 暗夜流金 | 极客松墨 | 壁纸取色 |
+| :---: | :---: | :---: |
+| <img src="docs/screenshots/v062/zh/theme-obsidian_gold.webp" width="210" alt="暗夜流金" /> | <img src="docs/screenshots/v062/zh/theme-eink_mono.webp" width="210" alt="极客松墨" /> | <img src="docs/screenshots/v062/zh/theme-dynamic_wallpaper.webp" width="210" alt="壁纸取色" /> |
+
+截图来自 Android 15 的中文界面，使用示例数据。暗夜流金固定为 OLED 深色。「＋」季节顶饰可在 **我的 → 外观与触感** 独立关闭。
 
 ## 架构分层
 
@@ -134,6 +142,15 @@ app/src/main/java/com/moremoney/app/
 # 构建 Debug / Release APK（Debug 产物位于 app/build/outputs/apk/debug/app-debug.apk）
 .\gradlew.bat :app:assembleDebug :app:assembleRelease
 ```
+
+Release 签名可选。在根目录的 `local.properties` 中填写对应属性，或设置环境变量。非空环境变量优先。四项都未设置时，Release 产物保持未签名，Debug 继续使用默认调试签名。相对密钥库路径以仓库根目录为准。密钥库和口令应保留在本地或 CI 秘密变量中。
+
+| `local.properties` | 环境变量 |
+| --- | --- |
+| `moremoney.release.storeFile` | `MOREMONEY_RELEASE_STORE_FILE` |
+| `moremoney.release.storePassword` | `MOREMONEY_RELEASE_STORE_PASSWORD` |
+| `moremoney.release.keyAlias` | `MOREMONEY_RELEASE_KEY_ALIAS` |
+| `moremoney.release.keyPassword` | `MOREMONEY_RELEASE_KEY_PASSWORD` |
 
 ## 隐私机制与规格边界
 

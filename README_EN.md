@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="docs/screenshots/moremoney-cover.webp" width="880" alt="MoreMoney offline Android expense tracker showing the app icon, Winter Snow ledger, and Song Dynasty Rain calendar." />
+<img src="docs/screenshots/app-icon.png" width="120" alt="MoreMoney app icon" />
 
 # MoreMoney · 有余记账
 
@@ -9,7 +9,7 @@
 [简体中文](README.md) · **English**
 
 <p>
-  <a href="https://github.com/Vinevil/MoreMoney/releases/tag/v0.6.1"><img src="https://img.shields.io/badge/Release-v0.6.1-2F6F4E?style=flat-square" alt="Release v0.6.1" /></a>
+  <a href="https://github.com/Vinevil/MoreMoney/releases/tag/v0.6.2"><img src="https://img.shields.io/badge/Release-v0.6.2-2F6F4E?style=flat-square" alt="Release v0.6.2" /></a>
   <img src="https://img.shields.io/badge/Android-8.0%2B%20(ARM64)-3DDC84?style=flat-square&logo=android&logoColor=white" alt="Android 8.0+ ARM64" />
   <img src="https://img.shields.io/badge/Kotlin-2.1%20%7C%20Compose-7F52FF?style=flat-square&logo=kotlin&logoColor=white" alt="Kotlin & Compose" />
   <img src="https://img.shields.io/badge/Privacy-Zero%20Network-1F2937?style=flat-square" alt="Zero Network Permission" />
@@ -21,9 +21,9 @@ An offline-first personal expense tracker for Android built for everyday life. N
 
 ## Download
 
-- **Standard Build (with On-Device ZH–EN Translation)**: [Download MoreMoney-0.6.1-install.apk](https://github.com/Vinevil/MoreMoney/releases/download/v0.6.1/MoreMoney-0.6.1-install.apk) (`Android 8.0+` · `ARM64` · `131.90 MB` · supports in-place upgrade over identically signed builds)
+- **Standard Build (with On-Device ZH–EN Translation)**: [Download MoreMoney-0.6.2-install.apk](https://github.com/Vinevil/MoreMoney/releases/download/v0.6.2/MoreMoney-0.6.2-install.apk) (`Android 8.0+` · `ARM64` · `131.98 MB` · supports in-place upgrade over identically signed builds)
 - **Lightweight Build**: [v0.5.1 Lightweight Release](https://github.com/Vinevil/MoreMoney/releases/tag/v0.5.1) (without bundled offline translation models)
-- **More Releases**: [v0.6.1 Release Notes](https://github.com/Vinevil/MoreMoney/releases/tag/v0.6.1) · [Historical APK Archive](https://github.com/Vinevil/MoreMoney/releases/tag/apk-archive)
+- **More Releases**: [v0.6.2 Release Notes](https://github.com/Vinevil/MoreMoney/releases/tag/v0.6.2) · [Historical APK Archive](https://github.com/Vinevil/MoreMoney/releases/tag/apk-archive)
 
 > A built-in **Demo Sandbox** is available on first launch. The app defaults to pure income/expense mode; multiple personal ledgers can be switched and managed from the top-left corner of the home screen.
 
@@ -39,21 +39,29 @@ An offline-first personal expense tracker for Android built for everyday life. N
 | **Privacy by Design** | Zero network permissions, app-private storage, biometric lock, one-tap amount masking, and privacy-masked home screen widgets. |
 | **Atmospheric Themes** | 6 curated themes, wallpaper dynamic color extraction, ZH/EN UI switching, motion toggles, and progressive-blur floating navigation on Android 13+. |
 
+v0.6.2 adds a floating glass-island calculator, an optional seasonal crown on the add button, drag-to-select navigation, and per-ledger currency symbols. Settings also lets you inspect and clear local translation storage.
+
 ## Screenshots
 
-<p align="center">
-  <img src="docs/screenshots/themes-preview.webp" width="880" alt="Theme previews showing Cherry Blossoms, Song Dynasty Rain, and Midnight Gold." />
-</p>
+| Ledger | Glass-island calculator | Income & expense calendar | Charts |
+| :---: | :---: | :---: | :---: |
+| <img src="docs/screenshots/v062/en/ledger.webp" width="210" alt="Ledger" /> | <img src="docs/screenshots/v062/en/quick-entry.webp" width="210" alt="Glass-island calculator" /> | <img src="docs/screenshots/v062/en/calendar.webp" width="210" alt="Income & expense calendar" /> | <img src="docs/screenshots/v062/en/charts.webp" width="210" alt="Charts" /> |
 
-| Winter Snow · Ledger | Cherry Blossoms · Calendar |
-| :---: | :---: |
-| <img src="docs/screenshots/ledger-winter.png" width="320" alt="Winter Snow Ledger" /> | <img src="docs/screenshots/calendar-cherry.png" width="320" alt="Cherry Blossoms Calendar" /> |
+| Envelope budgets | Entry search | Appearance & settings |
+| :---: | :---: | :---: |
+| <img src="docs/screenshots/v062/en/budget.webp" width="210" alt="Envelope budgets" /> | <img src="docs/screenshots/v062/en/search.webp" width="210" alt="Entry search" /> | <img src="docs/screenshots/v062/en/settings.webp" width="210" alt="Appearance & settings" /> |
 
-| Midnight Gold · Calendar | Progressive Blur · Nav Bar |
-| :---: | :---: |
-| <img src="docs/screenshots/calendar-midnight.png" width="320" alt="Midnight Gold Calendar" /> | <img src="docs/screenshots/floating-navigation.png" width="320" alt="Floating Navigation Bar" /> |
+### Themes
 
-<sub>Captured on an Android 15 emulator with sample amounts. Note: current screenshots show the Chinese UI; full English UI and on-device ZH–EN translation are built in under **Me → Appearance & Haptics** (English-UI screenshots coming in a future update).</sub>
+| First Snow | Autumn Ginkgo | Cherry Blossoms | Song Dynasty Rain |
+| :---: | :---: | :---: | :---: |
+| <img src="docs/screenshots/v062/en/theme-hyper_glass.webp" width="210" alt="First Snow" /> | <img src="docs/screenshots/v062/en/theme-turbo_coral.webp" width="210" alt="Autumn Ginkgo" /> | <img src="docs/screenshots/v062/en/theme-monet_lavender.webp" width="210" alt="Cherry Blossoms" /> | <img src="docs/screenshots/v062/en/theme-ru_celadon.webp" width="210" alt="Song Dynasty Rain" /> |
+
+| Midnight Gold OLED | Ink Bamboo | Wallpaper Colors |
+| :---: | :---: | :---: |
+| <img src="docs/screenshots/v062/en/theme-obsidian_gold.webp" width="210" alt="Midnight Gold OLED" /> | <img src="docs/screenshots/v062/en/theme-eink_mono.webp" width="210" alt="Ink Bamboo" /> | <img src="docs/screenshots/v062/en/theme-dynamic_wallpaper.webp" width="210" alt="Wallpaper Colors" /> |
+
+Captured in the English UI on Android 15 with sample data. Midnight Gold uses OLED dark mode. The seasonal crown has its own switch under **Settings → Appearance and Haptics**.
 
 ## Architecture
 
@@ -134,6 +142,15 @@ Open in Android Studio, or run from the repository root on Windows:
 # Build APKs (Debug output: app/build/outputs/apk/debug/app-debug.apk)
 .\gradlew.bat :app:assembleDebug :app:assembleRelease
 ```
+
+Release signing is optional. Set the properties in the root `local.properties` file or use environment variables. Non-blank environment variables take precedence. With all four unset, Release builds are unsigned and Debug builds use the default debug signing. Relative keystore paths resolve from the repository root. Keep the keystore and passwords local or in CI secrets.
+
+| `local.properties` | Environment variable |
+| --- | --- |
+| `moremoney.release.storeFile` | `MOREMONEY_RELEASE_STORE_FILE` |
+| `moremoney.release.storePassword` | `MOREMONEY_RELEASE_STORE_PASSWORD` |
+| `moremoney.release.keyAlias` | `MOREMONEY_RELEASE_KEY_ALIAS` |
+| `moremoney.release.keyPassword` | `MOREMONEY_RELEASE_KEY_PASSWORD` |
 
 ## Privacy Architecture & Known Limits
 
