@@ -45,11 +45,47 @@ An offline-first personal expense tracker for Android built for everyday life. N
   <img src="docs/screenshots/themes-preview.webp" width="880" alt="Theme previews showing Cherry Blossoms, Song Dynasty Rain, and Midnight Gold." />
 </p>
 
-| Winter Snow · Ledger | Cherry Blossoms · Calendar | Midnight Gold · Calendar | Progressive Blur · Nav Bar |
-| :---: | :---: | :---: | :---: |
-| <img src="docs/screenshots/ledger-winter.png" width="200" alt="Winter Snow Ledger" /> | <img src="docs/screenshots/calendar-cherry.png" width="200" alt="Cherry Blossoms Calendar" /> | <img src="docs/screenshots/calendar-midnight.png" width="200" alt="Midnight Gold Calendar" /> | <img src="docs/screenshots/floating-navigation.png" width="200" alt="Floating Navigation Bar" /> |
+| Winter Snow · Ledger | Cherry Blossoms · Calendar |
+| :---: | :---: |
+| <img src="docs/screenshots/ledger-winter.png" width="320" alt="Winter Snow Ledger" /> | <img src="docs/screenshots/calendar-cherry.png" width="320" alt="Cherry Blossoms Calendar" /> |
 
-<sub>Captured on an Android 15 emulator using sample amounts. Themes and motion settings are configurable under **Me → Appearance & Haptics** (older Android versions fall back to a soft mist gradient).</sub>
+| Midnight Gold · Calendar | Progressive Blur · Nav Bar |
+| :---: | :---: |
+| <img src="docs/screenshots/calendar-midnight.png" width="320" alt="Midnight Gold Calendar" /> | <img src="docs/screenshots/floating-navigation.png" width="320" alt="Floating Navigation Bar" /> |
+
+<sub>Captured on an Android 15 emulator with sample amounts. Note: current screenshots show the Chinese UI; full English UI and on-device ZH–EN translation are built in under **Me → Appearance & Haptics** (English-UI screenshots coming in a future update).</sub>
+
+## Architecture
+
+```mermaid
+flowchart TB
+    subgraph UI["Presentation & Widgets (ui/ · platform/)"]
+        A["MoreMoneyApp / MainActivity<br/>Jetpack Compose · Material 3 · 6 Themes"]
+        B["Glance AppWidget<br/>4×2 Budget Feed · 2×2 Quick Add"]
+    end
+
+    subgraph DOMAIN["Domain & Session Layer (domain/)"]
+        C["Ledger & Budget Domain Logic<br/>Multi-Ledger · Envelopes · Dynamic Daily Budget · Accounts"]
+        D["LedgerEditSession<br/>Expression Keypad · Refund Linking · Receipt Drafts"]
+    end
+
+    subgraph CORE["Local Data & On-Device Engines (Zero Network)"]
+        E["data/ · Local Persistence<br/>Room (SQLite v1) · DataStore"]
+        F["translation/ · On-Device AI<br/>ONNX Runtime ZH–EN NMT · Bilingual Search"]
+        G["offline/ · Import & Encrypted Backup<br/>WeChat/Alipay CSV·XLSX · BouncyCastle"]
+        H["platform/ · Security & System<br/>Biometric Lock · WorkManager Reminders"]
+    end
+
+    A --> C
+    A --> D
+    B --> C
+    C --> E
+    D --> E
+    C --> F
+    C --> G
+    A --> H
+    B --> H
+```
 
 ## Tech Stack
 
